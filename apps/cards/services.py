@@ -14,7 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.audit.recorder import ChangeRecorder
-from apps.cards.codes import next_code
+from apps.cards.codes import assign_number, format_code
 from apps.cards.images import clean_image
 from apps.cards.models import Answer, Flashcard
 from apps.collections_app.errors import ServiceError, forbidden
@@ -103,17 +103,12 @@ def _check_reference(value: Any) -> str:
     return value
 
 
-def _check_new_code(actor: Any, collection: Collection, code: Any) -> str:
+def _check_owner_number(actor: Any, collection: Collection, number: Any) -> int:
     if not is_owner(actor, collection):
-        raise forbidden("Only the owner can choose a card code.")
-    code = str(code).strip()
-    if not CODE_RE.fullmatch(code):
-        raise ServiceError(
-            "invalid_code", "A code has 1 to 20 letters, digits, '.', '_' or '-'."
-        )
-    if Flashcard.objects.filter(collection=collection, code=code).exists():
-        raise ServiceError("code_taken", f"The code {code} is already used.")
-    return code
+        raise forbidden("Only the owner can choose a card number.")
+    if not isinstance(number, int) or isinstance(number, bool):
+        raise ServiceError("invalid_number", "A card number is an integer.")
+    return number
 
 
 def _answer_snapshot(answer: Answer) -> dict[str, Any]:
@@ -126,6 +121,7 @@ def _answer_snapshot(answer: Answer) -> dict[str, Any]:
 
 def _card_snapshot(card: Flashcard) -> dict[str, Any]:
     return {
+        "number": card.number,
         "code": card.code,
         "category": card.category_id,
         "level": card.level,
@@ -252,22 +248,21 @@ def create_card(
     level: int = 1,
     translations: dict[str, Any] | None = None,
     answers: list[dict[str, Any]] | None = None,
-    code: str | None = None,
+    number: int | None = None,
     reference: str = "",
 ) -> Flashcard:
-    """`code`: owner only (an import keeps its ids); otherwise the next free one."""
+    """`number`: owner only (an import keeps its ids); otherwise last_number + 1."""
     _require_editor(actor, collection)
     translations = translations or {}
     _check_languages(collection, translations)
     reference = _check_reference(reference)
-    code = (
-        next_code(collection)
-        if code is None
-        else _check_new_code(actor, collection, code)
-    )
+    if number is not None:
+        number = _check_owner_number(actor, collection, number)
+    number = assign_number(collection, number)
     card = Flashcard(
         collection=collection,
-        code=code,
+        number=number,
+        code=format_code(collection, number),
         reference=reference,
         category=_category(collection, category_id),
         level=_check_level(collection, level),
@@ -293,24 +288,6 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
     _require_editor(actor, collection)
     fresh = _locked(card)
     rec = ChangeRecorder(actor, collection)
-    if "code" in data:
-        if not is_owner(actor, collection):
-            raise forbidden("Only the owner can change a card code.")
-        code = str(data["code"]).strip()
-        if not CODE_RE.fullmatch(code):
-            raise ServiceError(
-                "invalid_code", "A code has 1 to 20 letters, digits, '.', '_' or '-'."
-            )
-        if (
-            Flashcard.objects.filter(collection=collection, code=code)
-            .exclude(pk=fresh.pk)
-            .exists()
-        ):
-            raise ServiceError("code_taken", f"The code {code} is already used.")
-        rec.field(
-            fresh, "code", fresh.code, code, object_type="flashcard", flashcard=fresh
-        )
-        fresh.code = code
     if "category_id" in data:
         category = _category(collection, data["category_id"])
         rec.field(

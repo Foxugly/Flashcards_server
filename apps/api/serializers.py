@@ -57,7 +57,6 @@ class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     translations = _lang_map(CardTextSerializer())
     answers = AnswerInSerializer(many=True, required=False)
     active = serializers.BooleanField(required=False)
-    code = serializers.RegexField(r"^[A-Za-z0-9._-]{1,20}$", required=False)
     reference = serializers.CharField(max_length=100, allow_blank=True, required=False)
 
 
@@ -90,6 +89,7 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
     )
     max_level = serializers.IntegerField(required=False)
     code_digits = serializers.IntegerField(required=False)
+    code_prefix = serializers.CharField(required=False, max_length=10)
     translations = _lang_map(NameTextSerializer())
 
 
@@ -206,6 +206,8 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     languages = serializers.ListField(child=serializers.CharField())
     max_level = serializers.IntegerField()
     code_digits = serializers.IntegerField()
+    #: Last card number given; the next card gets last_number + 1.
+    last_number = serializers.IntegerField()
     name = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
@@ -240,6 +242,7 @@ def _image_url(request: Any, card: Any) -> str | None:
 
 class CardListItemSerializer(serializers.Serializer[Any]):
     id = serializers.IntegerField()
+    number = serializers.IntegerField()
     code = serializers.CharField()
     category = serializers.IntegerField(source="category_id", allow_null=True)
     level = serializers.IntegerField()

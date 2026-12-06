@@ -44,10 +44,10 @@ def _mini(tmp_path: Path, **override) -> Path:
     (deck / "illustrations").mkdir(parents=True, exist_ok=True)
     cards = []
     for n in (1, 2):
-        (deck / "illustrations" / f"T-{n:02d}.svg").write_bytes(SVG)
+        (deck / "illustrations" / f"WP-{n:02d}.svg").write_bytes(SVG)
         cards.append(
             {
-                "id": f"T-{n:02d}",
+                "id": f"WP-{n:02d}",
                 "category": "Ballon",
                 "level": n,
                 "question": f"  Question {n} ?",
@@ -59,7 +59,7 @@ def _mini(tmp_path: Path, **override) -> Path:
                 "explanation": "Parce que.",
                 "sanction": "Aucune",
                 "reference": f"Art. {n}",
-                "illustration": f"illustrations/T-{n:02d}.svg",
+                "illustration": f"illustrations/WP-{n:02d}.svg",
             }
         )
     cards[0].update(override)
@@ -128,7 +128,7 @@ def test_a_second_run_changes_nothing_and_logs_nothing(env) -> None:
 def test_texts_are_stored_byte_for_byte(env, tmp_path) -> None:
     c, _ = env
     _run(_mini(tmp_path))
-    card = Flashcard.objects.get(collection=c, code="T-01")
+    card = Flashcard.objects.get(collection=c, code="WP-01")
     assert _fr(card, "title") == "  Question 1 ?"
     assert (
         card.answers.order_by("sort_order")[1].safe_translation_getter(
@@ -143,7 +143,7 @@ def test_a_changed_source_gives_one_log_row_and_keeps_other_languages(
 ) -> None:
     c, owner = env
     _run(_mini(tmp_path))
-    card = Flashcard.objects.get(collection=c, code="T-01")
+    card = Flashcard.objects.get(collection=c, code="WP-01")
     services.update_card(card, owner, data={"translations": {"nl": {"title": "Vraag"}}})
     rows = ChangeLog.objects.count()
     _run(_mini(tmp_path, sanction="Exclusion"))
@@ -157,7 +157,7 @@ def test_a_changed_source_gives_one_log_row_and_keeps_other_languages(
 def test_answers_are_updated_in_place(env, tmp_path) -> None:
     c, owner = env
     _run(_mini(tmp_path))
-    card = Flashcard.objects.get(collection=c, code="T-01")
+    card = Flashcard.objects.get(collection=c, code="WP-01")
     ids = list(card.answers.order_by("sort_order").values_list("pk", flat=True))
     _run(_mini(tmp_path, correct="A"))
     assert list(card.answers.order_by("sort_order").values_list("pk", flat=True)) == ids
@@ -168,15 +168,15 @@ def test_a_new_illustration_file_replaces_the_image(env, tmp_path) -> None:
     c, _ = env
     deck = _mini(tmp_path)
     _run(deck)
-    old = Flashcard.objects.get(collection=c, code="T-01").image.name
-    (deck / "illustrations" / "T-01.svg").unlink()
+    old = Flashcard.objects.get(collection=c, code="WP-01").image.name
+    (deck / "illustrations" / "WP-01.svg").unlink()
     buf = io.BytesIO()
     Image.new("RGB", (4, 4), "blue").save(buf, "PNG")
-    (deck / "illustrations" / "T-01.png").write_bytes(buf.getvalue())
+    (deck / "illustrations" / "WP-01.png").write_bytes(buf.getvalue())
     _run(
         deck
     )  # cards.json still names the .svg: the .png of the same base name is used
-    card = Flashcard.objects.get(collection=c, code="T-01")
+    card = Flashcard.objects.get(collection=c, code="WP-01")
     assert card.image.name != old and card.image.name.endswith(".png")
 
 
@@ -197,8 +197,9 @@ def test_dry_run_writes_nothing(env, tmp_path) -> None:
         ({"category": "Inconnue"}, "category"),
         ({"illustration": "illustrations/nope.svg"}, "illustration"),
         ({"illustration": "../../etc/passwd"}, "illustration"),
-        ({"id": "T-02"}, "duplicate"),
+        ({"id": "WP-02"}, "duplicate"),
         ({"id": "bad id/x"}, "id"),
+        ({"id": "XX-01"}, "id"),
     ],
 )
 def test_an_invalid_deck_is_refused_before_any_write(
@@ -214,8 +215,8 @@ def test_an_invalid_deck_is_refused_before_any_write(
 def test_a_bad_image_rolls_everything_back(env, tmp_path) -> None:
     c, _ = env
     deck = _mini(tmp_path)
-    (deck / "illustrations" / "T-02.svg").write_bytes(b"<svg><script/></svg>")
-    with pytest.raises(CommandError, match="T-02"):
+    (deck / "illustrations" / "WP-02.svg").write_bytes(b"<svg><script/></svg>")
+    with pytest.raises(CommandError, match="WP-02"):
         _run(deck)
     assert not Flashcard.objects.filter(collection=c).exists()
 
@@ -234,7 +235,7 @@ def test_an_archived_card_is_skipped(env, tmp_path) -> None:
     c, owner = env
     deck = _mini(tmp_path)
     _run(deck)
-    services.archive_card(Flashcard.objects.get(collection=c, code="T-01"), owner)
+    services.archive_card(Flashcard.objects.get(collection=c, code="WP-01"), owner)
     rows = ChangeLog.objects.count()
     _run(_mini(tmp_path, sanction="Changée"))
     assert ChangeLog.objects.count() == rows
@@ -248,7 +249,7 @@ def test_a_dry_run_does_not_hide_the_change_from_the_real_run(env, tmp_path) -> 
     changed = _mini(tmp_path, question="Nouvelle question", correct="A")
     _run(changed, "--dry-run")
     _run(changed)
-    card = Flashcard.objects.get(collection=c, code="T-01")
+    card = Flashcard.objects.get(collection=c, code="WP-01")
     title = card.translations.get(language_code="fr").title
     assert title == "Nouvelle question"
     assert [a.is_correct for a in card.answers.order_by("sort_order")] == [True, False]
@@ -256,7 +257,7 @@ def test_a_dry_run_does_not_hide_the_change_from_the_real_run(env, tmp_path) -> 
 
 def test_a_failed_run_leaves_no_image_file_behind(env, settings, tmp_path) -> None:
     deck = _mini(tmp_path)
-    (deck / "illustrations" / "T-02.svg").write_bytes(b"<svg><script/></svg>")
+    (deck / "illustrations" / "WP-02.svg").write_bytes(b"<svg><script/></svg>")
     with pytest.raises(CommandError):
         _run(deck)
     media = Path(settings.MEDIA_ROOT)

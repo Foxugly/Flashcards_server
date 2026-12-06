@@ -30,7 +30,7 @@ def test_defaults() -> None:
     c = _collection()
     assert c.languages == ["fr", "nl", "en"]
     assert c.reference_language == "fr"
-    assert c.max_level == 3 and c.next_number == 1
+    assert c.max_level == 3 and c.last_number == 0
 
 
 @pytest.mark.django_db

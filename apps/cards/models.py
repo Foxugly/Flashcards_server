@@ -26,7 +26,10 @@ class Flashcard(TranslatableModel):
     collection = models.ForeignKey(
         "collections_app.Collection", on_delete=models.PROTECT, related_name="cards"
     )
-    #: Readable id, unique in the collection (`WP-001`); see `codes.next_code`.
+    #: Unique in the collection, from 1, never reused (`codes.assign_number`).
+    number = models.PositiveIntegerField()
+    #: `<prefix>-<number padded to code_digits>`, rebuilt by the services when the
+    #: collection's prefix or digits change (`codes.rebuild_codes`); used in URLs.
     code = models.CharField(max_length=20)
     category = models.ForeignKey(
         "collections_app.Category",
@@ -70,10 +73,16 @@ class Flashcard(TranslatableModel):
     )
 
     class Meta:
-        ordering = ["collection_id", "code"]
+        ordering = ["collection_id", "number"]
         constraints = [
             models.UniqueConstraint(
                 fields=["collection", "code"], name="card_code_unique"
+            ),
+            models.UniqueConstraint(
+                fields=["collection", "number"], name="card_number_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(number__gte=1), name="card_number_min_1"
             ),
             models.CheckConstraint(
                 condition=Q(active=False) | Q(status_allows_active=True),
