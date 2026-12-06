@@ -137,4 +137,3 @@ def test_admin_patch_is_all_or_nothing(env) -> None:
     assert resp.status_code == 400
     owner.refresh_from_db()
     assert owner.max_collections == 0
-

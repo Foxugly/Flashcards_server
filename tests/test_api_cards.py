@@ -132,6 +132,24 @@ def test_list_filters(env) -> None:
     assert _list(client, "?q=bravo") == ["WP-002"]
     assert _list(client, "?q=WP-003") == ["WP-003"]
     assert _list(client, "?archived=true") == ["WP-004"]
+    # Every filter repeats (OR between its values), filters combine (AND).
+    assert _list(client, "?level=1&level=3") == ["WP-001", "WP-003"]
+    assert _list(client, f"?category={cat.pk}&category=none") == [
+        "WP-001",
+        "WP-002",
+        "WP-003",
+    ]
+    assert _list(client, "?category=none") == ["WP-002", "WP-003"]
+    assert _list(client, "?active=true&active=false") == ["WP-001", "WP-002", "WP-003"]
+    assert _list(client, "?has_image=true&has_image=false&level=2") == ["WP-002"]
+    assert _list(client, "?missing_language=nl&missing_language=en") == [
+        "WP-001",
+        "WP-002",
+        "WP-003",
+    ]
+    assert _list(client, "?level=2&level=3&status=validated") == ["WP-003"]
+    assert client.get(BASE + "?level=x").status_code == 400
+    assert client.get(BASE + "?category=abc").status_code == 400
     item = client.get(BASE + "?q=alpha").json()["results"][0]
     assert item["languages_complete"] == {"fr": True, "nl": True, "en": False}
     assert item["has_image"] is True and item["correct_answers"] == 1

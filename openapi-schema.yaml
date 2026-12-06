@@ -594,7 +594,10 @@ paths:
       - in: query
         name: active
         schema:
-          type: boolean
+          type: array
+          items:
+            type: boolean
+        description: Both values = no filter.
       - in: query
         name: archived
         schema:
@@ -603,19 +606,31 @@ paths:
       - in: query
         name: category
         schema:
-          type: integer
+          type: array
+          items:
+            type: string
+        description: Category id, or `none` (no category); repeat (OR).
       - in: query
         name: has_image
         schema:
-          type: boolean
+          type: array
+          items:
+            type: boolean
+        description: Both values = no filter.
       - in: query
         name: level
         schema:
-          type: integer
+          type: array
+          items:
+            type: integer
+        description: Repeat (OR).
       - in: query
         name: missing_language
         schema:
-          type: string
+          type: array
+          items:
+            type: string
+        description: Cards without a title in any of these languages (OR).
       - name: page
         required: false
         in: query
