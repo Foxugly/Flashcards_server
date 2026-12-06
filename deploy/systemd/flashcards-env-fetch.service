@@ -1,0 +1,47 @@
+# Flashcards: /run/flashcards/.env from SSM (/flashcards/prod/*), at every boot.
+# Installed by the deploy (flashcards-deploy-privileged.sh) from root's mirror.
+# Secret rotation: systemctl restart flashcards-env-fetch, THEN flashcards-gunicorn
+# (deploy/README.md).
+[Unit]
+Description=Flashcards: configuration from SSM to /run/flashcards/.env
+After=network-online.target
+Wants=network-online.target
+Before=flashcards-gunicorn.service
+# Retry a failed fetch (SSM or network not ready at boot): at most 5 starts in 5 min.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+# /run/flashcards: 750 root:flashcards. Without Group=, systemd chowns
+# RuntimeDirectory to root:root at every start, and a failed fetch would leave
+# the old .env unreadable by flashcards. flashcards can traverse it, www-data
+# cannot: that group reads every other site's .env.
+Group=flashcards
+RuntimeDirectory=flashcards
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+# The instance role for `aws`, never /root/.aws (OPERATIONS.md §3.19);
+# ProtectHome=yes hides it too.
+Environment=AWS_SHARED_CREDENTIALS_FILE=/dev/null
+Environment=AWS_CONFIG_FILE=/dev/null
+# Root oneshot that writes /run/flashcards only: `strict` is allowed here
+# (OPERATIONS.md §3.22), never on an app unit.
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Defence in depth: the decrypted SSM payload goes through a pipe, never argv,
+# and other users' processes are hidden from this unit's /proc anyway.
+ProtectProc=invisible
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ExecStart=/usr/local/sbin/flashcards-env-fetch.sh
+TimeoutStartSec=120
+# Valid on a oneshot since systemd 244 (Ubuntu 24.04: 255).
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
