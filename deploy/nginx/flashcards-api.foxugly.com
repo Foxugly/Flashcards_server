@@ -83,7 +83,9 @@ server {
     }
 
     # API (/api/v1/), /health/. No Celery: mails leave on a background thread,
-    # never in the request, so the default proxy timeouts are enough.
+    # never in the request. The slowest request is a Claude translation, one
+    # attempt capped at ANTHROPIC_TIMEOUT_SECONDS (40 s): the default 60 s proxy
+    # timeout (= gunicorn's) is enough.
     location / {
         proxy_pass http://127.0.0.1:8015;
         proxy_set_header Host $host;

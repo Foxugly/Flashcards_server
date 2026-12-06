@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     "apps.cards",
     "apps.audit",
     "apps.api",
+    "apps.ai",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -205,6 +206,13 @@ TURNSTILE_SECRET_KEY = _env("TURNSTILE_SECRET_KEY")
 #: Send account mails on a background thread (no timing hint about accounts).
 FLASHCARDS_MAIL_ASYNC = _env_bool("FLASHCARDS_MAIL_ASYNC", True)
 
+# Claude (card translation). No key = the feature answers 503 ai_not_configured.
+ANTHROPIC_API_KEY = _env("ANTHROPIC_API_KEY")
+ANTHROPIC_MODEL = _env("ANTHROPIC_MODEL", "claude-opus-5-5")
+ANTHROPIC_EFFORT = _env("ANTHROPIC_EFFORT", "medium")
+# One attempt, no retry: it must end well before gunicorn / nginx (60 s).
+ANTHROPIC_TIMEOUT_SECONDS = float(_env("ANTHROPIC_TIMEOUT_SECONDS", "40"))
+
 # Redis db 13 is Flashcards' (OPERATIONS.md §3.4): cache + throttle counters only.
 REDIS_URL = _env("REDIS_URL", "redis://127.0.0.1:6379/13")
 
@@ -260,6 +268,8 @@ REST_FRAMEWORK = {
         "register": _env("THROTTLE_REGISTER", "10/hour"),
         "email": _env("THROTTLE_EMAIL", "5/hour"),
         "deactivate": _env("THROTTLE_DEACTIVATE", "5/hour"),
+        # Claude calls cost money: per user.
+        "ai_translate": _env("THROTTLE_AI_TRANSLATE", "60/hour"),
     },
     # nginx is the single reverse proxy: trust only the last X-Forwarded-For
     # entry, never what the client put there itself.

@@ -16,8 +16,9 @@
 #   are NEVER replaced when they exist: a new MFA key makes every enrolled TOTP
 #   secret unreadable (`manage.py reset_mfa` for everyone).
 # - GRAPH_CLIENT_SECRET (Entra app « Flashcards ») and TURNSTILE_SECRET_KEY
-#   (Cloudflare): no-echo prompts, SecureString; an empty answer keeps the current
-#   value (or leaves it unset on a first run).
+#   (Cloudflare), ANTHROPIC_API_KEY (Claude, card translation): no-echo prompts,
+#   SecureString; an empty answer keeps the current value (or leaves it unset on a
+#   first run).
 # - GRAPH_TENANT_ID, GRAPH_CLIENT_ID, the frontend's TURNSTILE_SITE_KEY and both
 #   SENTRY_DSN (flashcards-backend, flashcards-frontend): String (not secret);
 #   empty = unchanged (unset on a first run).
@@ -57,6 +58,7 @@ read -r -p "GRAPH_TENANT_ID (Enter = keep / skip): " GRAPH_TENANT
 read -r -p "GRAPH_CLIENT_ID of the Entra app Flashcards (Enter = keep / skip): " GRAPH_CLIENT
 read -r -s -p "GRAPH_CLIENT_SECRET (Enter = keep current): " GRAPH_SECRET; echo
 read -r -s -p "TURNSTILE_SECRET_KEY (Enter = keep current): " TURNSTILE_SECRET; echo
+read -r -s -p "ANTHROPIC_API_KEY (Enter = keep current): " ANTHROPIC_SECRET; echo
 read -r -p "TURNSTILE_SITE_KEY, for the SPA (Enter = keep / skip): " TURNSTILE_SITE
 read -r -p "SENTRY_DSN of flashcards-backend (Enter = keep / skip): " BACKEND_DSN
 read -r -p "SENTRY_DSN of flashcards-frontend (Enter = keep / skip): " FRONTEND_DSN
@@ -120,6 +122,7 @@ generate_once FLASHCARDS_MFA_ENCRYPTION_KEY
 put_secret DB_PASSWORD "$DB_PASSWORD"; unset DB_PASSWORD
 put_secret GRAPH_CLIENT_SECRET "$GRAPH_SECRET"; unset GRAPH_SECRET
 put_secret TURNSTILE_SECRET_KEY "$TURNSTILE_SECRET"; unset TURNSTILE_SECRET
+put_secret ANTHROPIC_API_KEY "$ANTHROPIC_SECRET"; unset ANTHROPIC_SECRET
 put_string "$P/STATE"                "PROD"
 put_string "$P/ALLOWED_HOSTS"        "flashcards-api.foxugly.com"
 put_string "$P/CSRF_TRUSTED_ORIGINS" "$SPA"

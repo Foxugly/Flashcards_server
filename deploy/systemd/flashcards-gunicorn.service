@@ -27,7 +27,7 @@ Environment="DB_CONN_MAX_AGE=60"
 # renames it to .venv, and console-script shebangs keep the old path.
 # No Celery: mails go out on a background thread of the worker. 2 workers, not
 # more: a 40 MP upload decodes to ~160 MB in Pillow, under MemoryMax=512M.
-ExecStart=/srv/flashcards/Flashcards_server/.venv/bin/python -m gunicorn --no-control-socket --workers 2 --timeout 60 \
+ExecStart=/srv/flashcards/Flashcards_server/.venv/bin/python -m gunicorn --no-control-socket --workers 2 --threads 4 --timeout 60 \
     --bind 127.0.0.1:8015 \
     config.wsgi:application
 # Hardening (OPERATIONS.md §3.22). Never ProtectSystem=strict on an app unit.
