@@ -39,7 +39,8 @@ __all__ = [
     "update_card",
 ]
 
-CARD_TEXT_FIELDS = ("title", "content", "explanation")
+CARD_TEXT_FIELDS = ("title", "content", "explanation", "sanction")
+REFERENCE_MAX = 100
 #: Card codes appear in URLs: keep them path-safe.
 CODE_RE = re.compile(r"[A-Za-z0-9._-]{1,20}")
 
@@ -93,6 +94,28 @@ def _write_texts(
     write_texts(obj, fields, translations, rec, object_type=object_type, flashcard=card)
 
 
+def _check_reference(value: Any) -> str:
+    if not isinstance(value, str) or len(value) > REFERENCE_MAX:
+        raise ServiceError(
+            "invalid_reference",
+            f"A reference is text of {REFERENCE_MAX} characters at most.",
+        )
+    return value
+
+
+def _check_new_code(actor: Any, collection: Collection, code: Any) -> str:
+    if not is_owner(actor, collection):
+        raise forbidden("Only the owner can choose a card code.")
+    code = str(code).strip()
+    if not CODE_RE.fullmatch(code):
+        raise ServiceError(
+            "invalid_code", "A code has 1 to 20 letters, digits, '.', '_' or '-'."
+        )
+    if Flashcard.objects.filter(collection=collection, code=code).exists():
+        raise ServiceError("code_taken", f"The code {code} is already used.")
+    return code
+
+
 def _answer_snapshot(answer: Answer) -> dict[str, Any]:
     return {
         "is_correct": answer.is_correct,
@@ -106,6 +129,7 @@ def _card_snapshot(card: Flashcard) -> dict[str, Any]:
         "code": card.code,
         "category": card.category_id,
         "level": card.level,
+        "reference": card.reference,
         "status": card.status.key,
         "active": card.active,
         "translations": texts(card, CARD_TEXT_FIELDS),
@@ -228,13 +252,23 @@ def create_card(
     level: int = 1,
     translations: dict[str, Any] | None = None,
     answers: list[dict[str, Any]] | None = None,
+    code: str | None = None,
+    reference: str = "",
 ) -> Flashcard:
+    """`code`: owner only (an import keeps its ids); otherwise the next free one."""
     _require_editor(actor, collection)
     translations = translations or {}
     _check_languages(collection, translations)
+    reference = _check_reference(reference)
+    code = (
+        next_code(collection)
+        if code is None
+        else _check_new_code(actor, collection, code)
+    )
     card = Flashcard(
         collection=collection,
-        code=next_code(collection),
+        code=code,
+        reference=reference,
         category=_category(collection, category_id),
         level=_check_level(collection, level),
         status=initial_status(collection),
@@ -288,6 +322,17 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
             flashcard=fresh,
         )
         fresh.category = category
+    if "reference" in data:
+        reference = _check_reference(data["reference"])
+        rec.field(
+            fresh,
+            "reference",
+            fresh.reference,
+            reference,
+            object_type="flashcard",
+            flashcard=fresh,
+        )
+        fresh.reference = reference
     if "level" in data:
         level = _check_level(collection, data["level"])
         rec.field(
@@ -372,7 +417,10 @@ def transition_card(card: Flashcard, actor: Any, to_key: str) -> Flashcard:
 
 
 @transaction.atomic
-def set_image(card: Flashcard, actor: Any, upload: Any) -> Flashcard:
+def set_image(
+    card: Flashcard, actor: Any, upload: Any, *, source_sha256: str = ""
+) -> Flashcard:
+    """`source_sha256`: fingerprint of the imported source file (import only)."""
     _require_editor(actor, card.collection)
     fresh = _locked(card)
     content = clean_image(upload)
@@ -384,6 +432,7 @@ def set_image(card: Flashcard, actor: Any, upload: Any) -> Flashcard:
     rec.field(
         fresh, "image", old, fresh.image.name, object_type="flashcard", flashcard=fresh
     )
+    fresh.image_source_sha256 = source_sha256
     fresh.updated_by = actor
     fresh.save()
     rec.flush()
@@ -404,6 +453,7 @@ def clear_image(card: Flashcard, actor: Any) -> Flashcard:
         flashcard=fresh,
     ):
         fresh.image = None  # the file itself stays (history)
+        fresh.image_source_sha256 = ""
         fresh.updated_by = actor
         fresh.save()
         rec.flush()

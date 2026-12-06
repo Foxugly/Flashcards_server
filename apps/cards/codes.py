@@ -1,4 +1,4 @@
-"""Readable card codes: `<prefix>-<n:03d>`, never reused (spec §4)."""
+"""Readable card codes: `<prefix>-<n>` zero-padded to `code_digits`, never reused."""
 
 from __future__ import annotations
 
@@ -16,7 +16,11 @@ def next_code(collection: Collection) -> str:
         locked = Collection.objects.select_for_update().get(pk=collection.pk)
         number = locked.next_number
         taken = Flashcard.objects.filter(collection_id=locked.pk)
-        while taken.filter(code=f"{locked.code_prefix}-{number:03d}").exists():
+        while taken.filter(code=format_code(locked, number)).exists():
             number += 1
         Collection.objects.filter(pk=locked.pk).update(next_number=number + 1)
-    return f"{locked.code_prefix}-{number:03d}"
+    return format_code(locked, number)
+
+
+def format_code(collection: Collection, number: int) -> str:
+    return f"{collection.code_prefix}-{number:0{collection.code_digits}d}"

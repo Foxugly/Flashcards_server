@@ -64,6 +64,18 @@ def update_collection(
             raise ServiceError("level_in_use", "Some cards use a higher level.")
         rec.field(c, "max_level", c.max_level, level, object_type="collection")
         c.max_level = level
+    if "code_digits" in data:
+        digits = data["code_digits"]
+        if (
+            not isinstance(digits, int)
+            or isinstance(digits, bool)
+            or not 1 <= digits <= 6
+        ):
+            raise ServiceError(
+                "invalid_code_digits", "code_digits must be between 1 and 6."
+            )
+        rec.field(c, "code_digits", c.code_digits, digits, object_type="collection")
+        c.code_digits = digits
     c.save()
     if "translations" in data:
         check_languages([code for code in ("fr", "nl", "en")], data["translations"])

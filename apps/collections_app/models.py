@@ -48,6 +48,10 @@ class Collection(TranslatableModel):
     max_level = models.PositiveSmallIntegerField(
         default=3, validators=[MinValueValidator(1), MaxValueValidator(10)]
     )
+    #: Digits of the card number in a code (`WP-001` = 3, `WP-01` = 2).
+    code_digits = models.PositiveSmallIntegerField(
+        default=3, validators=[MinValueValidator(1), MaxValueValidator(6)]
+    )
     #: Next card number (`cards.codes.next_code`); codes are never reused.
     next_number = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
