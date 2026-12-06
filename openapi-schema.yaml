@@ -2023,6 +2023,14 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/TransitionText'
+        from:
+          type: string
+          maxLength: 40
+          pattern: ^[-a-zA-Z0-9_]+$
+        to:
+          type: string
+          maxLength: 40
+          pattern: ^[-a-zA-Z0-9_]+$
     PatchedUser:
       type: object
       properties:
@@ -2210,14 +2218,19 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/TransitionText'
+        from:
+          type: string
+          maxLength: 40
+          pattern: ^[-a-zA-Z0-9_]+$
+        to:
+          type: string
+          maxLength: 40
+          pattern: ^[-a-zA-Z0-9_]+$
     TransitionOut:
       type: object
       properties:
         id:
           type: integer
-        from_:
-          type: string
-          title: 'From '
         to:
           type: string
         allowed_roles:
@@ -2227,9 +2240,11 @@ components:
           additionalProperties:
             type: string
           readOnly: true
+        from:
+          type: string
       required:
       - allowed_roles
-      - from_
+      - from
       - id
       - label
       - to

@@ -124,12 +124,12 @@ class TransitionInSerializer(serializers.Serializer[dict[str, Any]]):
     )
     translations = _lang_map(TransitionTextSerializer())
 
-    def to_internal_value(self, data: Any) -> dict[str, Any]:
-        out = super().to_internal_value(data)
-        for key in ("from", "to"):  # `from` is a Python keyword: read it by hand
-            if isinstance(data, dict) and key in data:
-                out[key] = str(data[key])
-        return out
+    def get_fields(self) -> dict[str, serializers.Field]:
+        # `from` is a Python keyword: declared here, so the schema names it too.
+        fields = super().get_fields()
+        fields["from"] = serializers.SlugField(max_length=40, required=False)
+        fields["to"] = serializers.SlugField(max_length=40, required=False)
+        return fields
 
 
 # --- output ------------------------------------------------------------------
@@ -159,18 +159,17 @@ class StatusBriefSerializer(serializers.Serializer[Any]):
 
 class TransitionOutSerializer(serializers.Serializer[Any]):
     id = serializers.IntegerField()
-    from_ = serializers.CharField(source="from_status.key")
     to = serializers.CharField(source="to_status.key")
     allowed_roles = serializers.CharField()
     label = serializers.SerializerMethodField()
 
+    def get_fields(self) -> dict[str, serializers.Field]:
+        fields = super().get_fields()
+        fields["from"] = serializers.CharField(source="from_status.key")
+        return fields
+
     def get_label(self, obj: Any) -> dict[str, str]:
         return translated(obj, "label")
-
-    def to_representation(self, instance: Any) -> dict[str, Any]:
-        data = super().to_representation(instance)
-        data["from"] = data.pop("from_")
-        return data
 
 
 class CategoryOutSerializer(serializers.Serializer[Any]):
