@@ -215,3 +215,27 @@ Standard flotte `OPERATIONS.md §3.16` (**pas d'allauth** — décision Renaud, 
 Découpage des apps Django, noms d'endpoints, pagination, détails d'UI (composants Optimus),
 messages d'erreur, fixtures de dev, structure exacte des tests — en suivant Fleet_server et
 QuizOnline.
+
+## 11. Addendum 2026-12-06 — création libre sous quota, écran de collection, transfert d'ownership
+
+Décisions de Renaud (modèle PushIT « applications ») :
+
+- **Qui crée une collection :** tout compte **confirmé** dont la **limite** le permet ; il en devient
+  l'owner (le TOTP lui sera demandé à la connexion suivante). Le superadmin n'a pas de limite.
+- **Limite, pas compteur :** `User.max_collections` (défaut **0**). On compare au **nombre de
+  collections dont il est owner**, au moment de créer (`collection_limit_reached` sinon). Rien à
+  décrémenter : un transfert ou (plus tard) une suppression libère la place d'elle-même.
+- Le superadmin règle la limite d'un compte : page « Comptes » (recherche par e-mail, édition de la
+  limite) et `manage.py set_collection_limit <email> <n>`. Journalisé ? Non : ce n'est pas un
+  contenu de collection (pas de collection à rattacher) — choix de Claude.
+- **Transfert d'ownership :** l'owner propose à **un de ses modérateurs** ; une seule proposition
+  en attente par collection. Le modérateur **accepte** (effectif : il devient owner, l'ancien owner
+  devient modérateur) ou **refuse** ; l'owner peut **annuler**. À l'acceptation, la limite du
+  modérateur est vérifiée (`collection_limit_reached`). Retirer le modérateur visé annule la
+  proposition. Chaque étape est journalisée (`object_type="member"`).
+- **Écran :** `/collections/new` (nom, langues + référence, préfixe, niveau max) crée la collection
+  avec le workflow par défaut puis ouvre `/c/:slug/settings`. Réglages = **3 onglets Optimus**
+  (`p-tabs`, onglet actif dans `?tab=`) : **Options** (noms, descriptions, langues, préfixe, niveau
+  max, catégories), **Statuts et workflow** (statuts, transitions), **Membres** (modérateurs,
+  transfert). « Mes collections » montre « n / limite » et les **propositions reçues** (Accepter /
+  Refuser).
