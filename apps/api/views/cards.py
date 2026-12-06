@@ -30,12 +30,29 @@ LIST_PARAMS = [
         many=True,
         description="Status key; repeat for several (OR).",
     ),
-    OpenApiParameter("category", OpenApiTypes.INT),
-    OpenApiParameter("level", OpenApiTypes.INT),
-    OpenApiParameter("active", OpenApiTypes.BOOL),
+    OpenApiParameter(
+        "category",
+        OpenApiTypes.STR,
+        many=True,
+        description="Category id, or `none` (no category); repeat (OR).",
+    ),
+    OpenApiParameter("level", OpenApiTypes.INT, many=True, description="Repeat (OR)."),
+    OpenApiParameter(
+        "active", OpenApiTypes.BOOL, many=True, description="Both values = no filter."
+    ),
     OpenApiParameter("archived", OpenApiTypes.BOOL, description="Default false."),
-    OpenApiParameter("missing_language", OpenApiTypes.STR),
-    OpenApiParameter("has_image", OpenApiTypes.BOOL),
+    OpenApiParameter(
+        "missing_language",
+        OpenApiTypes.STR,
+        many=True,
+        description="Cards without a title in any of these languages (OR).",
+    ),
+    OpenApiParameter(
+        "has_image",
+        OpenApiTypes.BOOL,
+        many=True,
+        description="Both values = no filter.",
+    ),
     OpenApiParameter(
         "q", OpenApiTypes.STR, description="Code or title (any language)."
     ),
@@ -51,14 +68,30 @@ def _bool(request: Request, name: str) -> bool | None:
     return _BOOL[raw.lower()]
 
 
-def _int(request: Request, name: str) -> int | None:
-    raw = request.query_params.get(name)
-    if raw in (None, ""):
-        return None
-    try:
-        return int(raw)
-    except ValueError as exc:
-        raise ValidationError({name: "an integer"}) from exc
+def _values(request: Request, name: str) -> list[str]:
+    return [v for v in request.query_params.getlist(name) if v != ""]
+
+
+def _ints(request: Request, name: str, *, allow_none: bool = False) -> list[int | None]:
+    out: list[int | None] = []
+    for raw in _values(request, name):
+        if allow_none and raw == "none":
+            out.append(None)
+            continue
+        try:
+            out.append(int(raw))
+        except ValueError as exc:
+            raise ValidationError({name: "integers"}) from exc
+    return out
+
+
+def _bools(request: Request, name: str) -> set[bool]:
+    out = set()
+    for raw in _values(request, name):
+        if raw.lower() not in _BOOL:
+            raise ValidationError({name: "true or false"})
+        out.add(_BOOL[raw.lower()])
+    return out
 
 
 def filter_cards(request: Request, qs: Any) -> Any:
@@ -67,19 +100,27 @@ def filter_cards(request: Request, qs: Any) -> Any:
     statuses = [s for s in request.query_params.getlist("status") if s]
     if statuses:
         qs = qs.filter(status__key__in=statuses)
-    if (category := _int(request, "category")) is not None:
-        qs = qs.filter(category_id=category)
-    if (level := _int(request, "level")) is not None:
-        qs = qs.filter(level=level)
-    if (active := _bool(request, "active")) is not None:
-        qs = qs.filter(active=active)
-    if (has_image := _bool(request, "has_image")) is not None:
-        qs = qs.exclude(image="") if has_image else qs.filter(image="")
-    if lang := request.query_params.get("missing_language"):
-        titled = Flashcard.translations.field.model.objects.filter(
-            master=OuterRef("pk"), language_code=lang
-        ).exclude(title="")
-        qs = qs.exclude(Exists(titled))
+    # Each filter repeats (OR between its values); filters combine (AND).
+    if categories := _ints(request, "category", allow_none=True):
+        ids = [c for c in categories if c is not None]
+        cond = Q(category_id__in=ids)
+        if None in categories:
+            cond |= Q(category__isnull=True)
+        qs = qs.filter(cond)
+    if levels := _ints(request, "level"):
+        qs = qs.filter(level__in=levels)
+    if len(active := _bools(request, "active")) == 1:
+        qs = qs.filter(active=active.pop())
+    if len(has_image := _bools(request, "has_image")) == 1:
+        qs = qs.exclude(image="") if has_image.pop() else qs.filter(image="")
+    if langs := _values(request, "missing_language"):
+        missing = Q()
+        for lang in langs:
+            titled = Flashcard.translations.field.model.objects.filter(
+                master=OuterRef("pk"), language_code=lang
+            ).exclude(title="")
+            missing |= ~Exists(titled)
+        qs = qs.filter(missing)
     if q := request.query_params.get("q", "").strip():
         qs = qs.filter(
             Q(code__icontains=q) | Q(translations__title__icontains=q)
