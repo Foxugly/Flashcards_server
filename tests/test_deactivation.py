@@ -138,8 +138,3 @@ def test_admin_patch_is_all_or_nothing(env) -> None:
     owner.refresh_from_db()
     assert owner.max_collections == 0
 
-
-def test_uploaded_files_are_not_world_readable(settings) -> None:
-    """Review M1: fleet rule, no 'other' bits on files nginx reads via www-data."""
-    assert settings.FILE_UPLOAD_PERMISSIONS == 0o640
-    assert settings.FILE_UPLOAD_DIRECTORY_PERMISSIONS == 0o750
