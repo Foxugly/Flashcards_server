@@ -5,7 +5,7 @@ from django.db import migrations
 FORWARD = """
 CREATE OR REPLACE FUNCTION flashcards_changelog_immutable() RETURNS trigger AS $$
 BEGIN
-    RAISE EXCEPTION 'audit_changelog is append-only (% refused)', TG_OP;
+    RAISE EXCEPTION USING MESSAGE = 'audit_changelog is append-only: ' || TG_OP || ' refused';
 END;
 $$ LANGUAGE plpgsql;
 CREATE TRIGGER audit_changelog_immutable
