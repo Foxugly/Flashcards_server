@@ -255,6 +255,6 @@ Supersedes every mention of `validated` above. Error codes `card_not_validated` 
 - Owner routes `GET/POST /collections/{slug}/statuses/`, `PATCH/DELETE …/statuses/{key}/`,
   `GET/POST /collections/{slug}/transitions/`, `PATCH/DELETE …/transitions/{id}/` (GET: members).
 - `POST /collections/{slug}/cards/{code}/transition/` `{to: <key>}`.
-- Card list filter `status=<key>`; card payload `status: {key, name, color}` and
+- Card list filter `status=<key>` **repeatable** (`?status=draft&status=to_validate`, OR; user request 2026-12-06: checkbox list in the SPA); card payload `status: {key, name, color}` and
   `available_transitions: [{id, to, label}]` for the caller.
 - Collection routes require `token_has_mfa` when `mfa_required(user)` → 403 `mfa_required`.
