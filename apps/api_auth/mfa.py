@@ -200,7 +200,13 @@ def issue_mfa_token(user: Any, *, remember_me: bool) -> tuple[str, bool]:
     )
     if not created:
         device.nonce = nonce
-        device.save(update_fields=["nonce", "updated_at"])
+        fields = ["nonce", "updated_at"]
+        if not device.enabled and device.pending_secret:
+            # A pending enrolment secret never outlives its password step: an
+            # earlier session (maybe someone else's) must not hand it out.
+            device.pending_secret = ""
+            fields.append("pending_secret")
+        device.save(update_fields=fields)
     token = signing.dumps(
         {"u": user.pk, "n": nonce, "r": bool(remember_me)}, salt=_TOKEN_SALT
     )

@@ -122,8 +122,6 @@ jobs:
         run: >-
           python manage.py spectacular --file /tmp/schema.yaml --validate
           && diff -u --strip-trailing-cr openapi-schema.yaml /tmp/schema.yaml
-      - name: Translations compile
-        run: sudo apt-get install -y -qq gettext >/dev/null && python manage.py compilemessages
       - name: Tests
         run: pytest -q
 

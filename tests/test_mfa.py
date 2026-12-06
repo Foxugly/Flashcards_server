@@ -154,7 +154,9 @@ def test_setup_returns_a_qr_and_the_same_pending_secret_twice(user: Any) -> None
     second = client.post(SETUP, {"mfa_token": token}, format="json").json()
 
     assert first["secret"] == second["secret"]
-    assert first["otpauth_uri"].startswith("otpauth://totp/Flashcards:mfa-user@example.test?")
+    assert first["otpauth_uri"].startswith(
+        "otpauth://totp/Flashcards:mfa-user@example.test?"
+    )
     assert "issuer=Flashcards" in first["otpauth_uri"]
     assert f"secret={first['secret']}" in first["otpauth_uri"]
     assert first["qr_svg"].startswith("data:image/svg+xml")

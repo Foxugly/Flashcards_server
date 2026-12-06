@@ -1,0 +1,7 @@
+Flashcards: wachtwoord opnieuw instellen
+Hallo {{ name }},
+
+Open deze link om een nieuw wachtwoord te kiezen:
+{{ link }}
+
+Hebt u niets gevraagd, negeer dan dit bericht: uw wachtwoord blijft ongewijzigd.

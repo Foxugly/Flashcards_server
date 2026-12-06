@@ -12,7 +12,7 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.api_auth import mfa, refresh_cookie
-from apps.api_auth.policy import mfa_required
+from apps.api_auth.policy import MFA_CLAIM, mfa_required
 from apps.api_auth.refresh_cookie import PERSIST_CLAIM, deliver_tokens
 from apps.api_auth.serializers import (
     ErrorSerializer,
@@ -35,8 +35,14 @@ from apps.api_auth.throttles import (
 )
 
 
-def _token_payload(user: Any, *, persist: bool = True) -> dict[str, Any]:
+def _token_payload(
+    user: Any, *, persist: bool = True, mfa_passed: bool = False
+) -> dict[str, Any]:
     refresh = RefreshToken.for_user(user)
+    # Copied into every access token and kept across rotations: the API
+    # refuses collection access to a token that skipped the second factor
+    # (policy.token_has_mfa), e.g. a player promoted to moderator.
+    refresh[MFA_CLAIM] = mfa_passed
     if not persist:
         refresh[PERSIST_CLAIM] = False
     return {
@@ -64,7 +70,12 @@ class IsAuthenticatedOrCookieMode(permissions.BasePermission):
 
 
 def _complete_login(
-    request: Request, user: Any, *, remember_me: bool, **extra: Any
+    request: Request,
+    user: Any,
+    *,
+    remember_me: bool,
+    mfa_passed: bool = True,
+    **extra: Any,
 ) -> response.Response:
     """Mint the JWT pair once the second factor is verified (the only path).
 
@@ -76,7 +87,10 @@ def _complete_login(
     return deliver_tokens(
         request,
         response.Response(
-            {**extra, **_token_payload(user, persist=persist)},
+            {
+                **extra,
+                **_token_payload(user, persist=persist, mfa_passed=mfa_passed),
+            },
             status=status.HTTP_200_OK,
         ),
     )
@@ -117,7 +131,9 @@ class LoginView(APIView):
         user = serializer.validated_data["user"]
         remember_me = bool(serializer.validated_data.get("remember_me"))
         if not mfa_required(user):
-            return _complete_login(request, user, remember_me=remember_me)
+            return _complete_login(
+                request, user, remember_me=remember_me, mfa_passed=False
+            )
         token, enrolled = mfa.issue_mfa_token(
             user, remember_me=bool(serializer.validated_data.get("remember_me"))
         )
@@ -280,6 +296,17 @@ class MeView(APIView):
     )
     def get(self, request: Request) -> response.Response:
         return response.Response({"user": UserSerializer(request.user).data})
+
+    @extend_schema(
+        operation_id="auth_me_update",
+        request=UserSerializer,
+        responses={200: MeResponseSerializer},
+    )
+    def patch(self, request: Request) -> response.Response:
+        serializer = UserSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return response.Response({"user": serializer.data})
 
 
 class LogoutView(APIView):
