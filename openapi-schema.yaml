@@ -1567,6 +1567,40 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/translate/:
+    post:
+      operationId: cards_translate
+      description: Translate a card's texts with Claude, in the context of the collection
+        (its name and description). Nothing is saved.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TranslateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TranslateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslateResponse'
+          description: ''
   /api/v1/transfers/incoming/:
     get:
       operationId: transfers_incoming
@@ -2645,6 +2679,58 @@ components:
         label:
           type: string
           maxLength: 80
+    TranslateRequest:
+      type: object
+      properties:
+        source:
+          type: string
+          maxLength: 2
+        target:
+          type: string
+          maxLength: 2
+        texts:
+          $ref: '#/components/schemas/TranslateTexts'
+        answers:
+          type: array
+          items:
+            type: string
+            maxLength: 500
+          maxItems: 10
+      required:
+      - source
+      - target
+      - texts
+    TranslateResponse:
+      type: object
+      properties:
+        texts:
+          $ref: '#/components/schemas/TranslateTexts'
+        answers:
+          type: array
+          items:
+            type: string
+      required:
+      - answers
+      - texts
+    TranslateTexts:
+      type: object
+      properties:
+        title:
+          type: string
+          default: ''
+          maxLength: 250
+        content:
+          type: string
+          default: ''
+          maxLength: 20000
+        explanation:
+          type: string
+          default: ''
+          maxLength: 20000
+        sanction:
+          type: string
+          default: ''
+          maxLength: 2000
     UiLanguageEnum:
       enum:
       - fr

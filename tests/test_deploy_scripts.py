@@ -495,6 +495,7 @@ FIRST_ANSWERS = (
     "client-id",
     "graph-secret",
     "ts-secret",
+    "claude-secret",
     "ts-site",
     "",
     "",
@@ -530,6 +531,7 @@ def test_cloudshell_first_run_writes_everything(cloudshell):
         "GRAPH_SENDER": "hello@foxugly.com",
         "DEFAULT_FROM_EMAIL": "hello@foxugly.com",
         "TURNSTILE_SECRET_KEY": "ts-secret",
+        "ANTHROPIC_API_KEY": "claude-secret",
         "SENTRY_ENVIRONMENT": "production",
     }
     for key, want in expected.items():
@@ -540,7 +542,7 @@ def test_cloudshell_first_run_writes_everything(cloudshell):
     assert value(f"{f}/SENTRY_ENV") == "production"
     assert value(f"{f}/SENTRY_DSN") is None
     out = res.stdout + res.stderr
-    for secret in (DB_PW, "graph-secret", "ts-secret"):
+    for secret in (DB_PW, "graph-secret", "ts-secret", "claude-secret"):
         assert secret not in out
 
 
@@ -554,13 +556,14 @@ def test_cloudshell_rerun_with_empty_answers_only_adds_what_is_missing(cloudshel
     log.write_text("", encoding="utf-8")
     # No argument: the DB password is prompted; Enter keeps it, as for the secrets.
     dsn = "https://k@o1.ingest.de.sentry.io/2"
-    res = run(answers=("", "", "", "", "", "", dsn, ""))
+    res = run(answers=("", "", "", "", "", "", "", dsn, ""))
     assert res.returncode == 0, res.stderr
     assert [p.strip() for p in puts()] == ["/flashcards/prod/SENTRY_DSN"]
     assert value("/flashcards/prod/SENTRY_DSN") == dsn
     assert value("/flashcards/prod/DB_PASSWORD") == DB_PW
     assert value("/flashcards/prod/GRAPH_CLIENT_SECRET") == "graph-secret"
     assert value("/flashcards/prod/TURNSTILE_SECRET_KEY") == "ts-secret"
+    assert value("/flashcards/prod/ANTHROPIC_API_KEY") == "claude-secret"
     assert value("/flashcards-frontend/prod/TURNSTILE_SITE_KEY") == "ts-site"
     assert value("/flashcards/prod/SECRET_KEY") == key
     assert value("/flashcards/prod/FLASHCARDS_MFA_ENCRYPTION_KEY") == mfa
