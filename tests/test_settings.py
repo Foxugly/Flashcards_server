@@ -198,3 +198,14 @@ def test_content_languages_and_user_model():
 def test_prod_refuses_the_console_email_backend():
     env = {k: v for k, v in _PROD.items() if k != "EMAIL_BACKEND"}
     assert "EMAIL_BACKEND cannot be the console backend" in _fails(**env)
+
+
+def test_media_directories_keep_the_setgid_bit() -> None:
+    """Prod 2026-12-06: nginx (www-data) got 403 on card images. /srv/flashcards/media
+    is 2750 flashcards:www-data; Django chmods every directory it creates to this mode,
+    and a mode without 02000 drops setgid, so the files below lose the www-data group
+    (and 0o2750 is refused by RestrictSUIDSGID): directories must not be chmodded."""
+    from django.conf import settings
+
+    assert settings.FILE_UPLOAD_DIRECTORY_PERMISSIONS is None
+    assert settings.FILE_UPLOAD_PERMISSIONS == 0o640
