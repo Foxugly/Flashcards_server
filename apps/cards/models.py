@@ -57,6 +57,8 @@ class Flashcard(TranslatableModel):
     translations = TranslatedFields(
         title=models.CharField(max_length=250, blank=True),
         content=models.TextField(blank=True),
+        #: Why the answer is right (shown after answering, in the player mode).
+        explanation=models.TextField(blank=True),
     )
 
     class Meta:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.contrib.auth import authenticate, get_user_model
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 
@@ -26,8 +27,14 @@ class LoginSerializer(serializers.Serializer[dict[str, Any]]):
         return attrs
 
 
+class MembershipSerializer(serializers.Serializer[Any]):
+    collection = serializers.SlugField(source="collection.slug")
+    role = serializers.CharField()
+
+
 class UserSerializer(serializers.ModelSerializer[Any]):
     mfa_enabled = serializers.SerializerMethodField()
+    memberships = serializers.SerializerMethodField()
 
     class Meta:
         model = get_user_model()
@@ -39,8 +46,18 @@ class UserSerializer(serializers.ModelSerializer[Any]):
             "ui_language",
             "is_superuser",
             "mfa_enabled",
+            "memberships",
         ]
         read_only_fields = ["id", "email", "is_superuser", "mfa_enabled"]
+
+    @extend_schema_field(MembershipSerializer(many=True))
+    def get_memberships(self, user: Any) -> list[dict[str, Any]]:
+        if not user.pk:
+            return []
+        rows = user.memberships.select_related("collection").order_by(
+            "collection__slug"
+        )
+        return MembershipSerializer(rows, many=True).data
 
     def get_mfa_enabled(self, user: Any) -> bool:
         from apps.api_auth.mfa import is_enabled

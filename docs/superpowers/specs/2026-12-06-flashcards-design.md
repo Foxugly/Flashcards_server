@@ -81,7 +81,8 @@ une carte : c'est signalé, pas bloquant à l'édition.
     `status_allows_active` tenue à jour par la couche service + contrainte en base
     `CHECK (NOT active OR status_allows_active)` + refus explicite dans l'API ;
   - `archived_at` (archivage au lieu d'une suppression) ;
-  - traduits : `title`, `content` ;
+  - traduits : `title`, `content`, `explanation` (facultative : pourquoi la bonne réponse est
+    la bonne ; demandée par Renaud le 2026-12-06) ;
   - `created_at`, `updated_at`, `created_by`, `updated_by`.
 - **Answer** — `flashcard`, `is_correct`, `sort_order`, traduit : `text`. Une carte valide a
   **au moins une bonne réponse** ; plusieurs bonnes réponses sont permises.

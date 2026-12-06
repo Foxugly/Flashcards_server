@@ -38,7 +38,7 @@ __all__ = [
     "update_card",
 ]
 
-CARD_TEXT_FIELDS = ("title", "content")
+CARD_TEXT_FIELDS = ("title", "content", "explanation")
 
 
 # --- helpers -----------------------------------------------------------------

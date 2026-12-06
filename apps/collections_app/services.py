@@ -438,3 +438,68 @@ def delete_transition(t: StatusTransition, actor: Any) -> None:
     rec.action(t, "delete", object_type="status", before=_transition_snapshot(t))
     t.delete()
     rec.flush()
+
+
+@transaction.atomic
+def create_collection(
+    actor: Any,
+    *,
+    slug: str,
+    code_prefix: str,
+    owner_email: str,
+    translations: dict[str, Any],
+    languages: list[str] | None = None,
+    max_level: int = 3,
+) -> Collection:
+    """Superadmin only: a new collection, its owner and the default workflow."""
+    from apps.collections_app.workflow import install_default_workflow
+
+    if not getattr(actor, "is_superuser", False):
+        raise forbidden("Only the superadmin creates collections.")
+    if Collection.objects.filter(slug=slug).exists():
+        raise ServiceError("slug_taken", f"The slug {slug!r} is already used.")
+    owner = (
+        get_user_model()
+        .objects.filter(
+            email=str(owner_email).strip().lower(), email_confirmed=True, is_active=True
+        )
+        .first()
+    )
+    if owner is None:
+        raise ServiceError("user_not_found", "No confirmed account with this email.")
+    collection = Collection(slug=slug, code_prefix=code_prefix, max_level=max_level)
+    if languages is not None:
+        collection.languages = list(languages)
+    check_languages(["fr", "nl", "en"], translations)
+    if not any((v or {}).get("name") for v in translations.values()):
+        raise ServiceError("name_required", "A collection needs a name.")
+    try:
+        collection.full_clean()
+    except ValidationError as exc:
+        raise ServiceError("invalid_collection", " ".join(exc.messages)) from exc
+    collection.save()
+    write_texts(
+        collection,
+        ("name", "description"),
+        translations,
+        None,
+        object_type="collection",
+    )
+    CollectionMember.objects.create(
+        collection=collection, user=owner, role=CollectionMember.OWNER
+    )
+    revoke_refresh_tokens(owner.pk)
+    install_default_workflow(collection)
+    rec = ChangeRecorder(actor, collection)
+    rec.created(
+        collection,
+        {
+            "slug": slug,
+            "code_prefix": code_prefix,
+            "languages": collection.languages,
+            "owner": owner.email,
+        },
+        object_type="collection",
+    )
+    rec.flush()
+    return collection

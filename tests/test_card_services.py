@@ -367,3 +367,15 @@ def test_image_exif_dropped(env) -> None:
     services.set_image(card, mod, SimpleUploadedFile("p.jpg", buf.getvalue()))
     with default_storage.open(card.image.name) as fh:
         assert b"SecretCam" not in fh.read()
+
+
+def test_explanation_is_translated_and_logged(env) -> None:
+    c, _, mod = env
+    card = _new(c, mod)
+    services.update_card(
+        card, mod, data={"translations": {"nl": {"explanation": "Omdat"}}}
+    )
+    row = ChangeLog.objects.get(field="explanation")
+    assert (row.language, row.before, row.after) == ("nl", "", "Omdat")
+    card.refresh_from_db()
+    assert card.safe_translation_getter("explanation", language_code="nl") == "Omdat"

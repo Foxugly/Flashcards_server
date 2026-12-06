@@ -1,0 +1,309 @@
+"""Request validation and response shapes of the collection API.
+
+Translated names are returned as `{lang: text}` objects: the SPA picks the
+UI language itself.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.conf import settings
+from rest_framework import serializers
+
+LANG_CODES = [code for code, _ in settings.LANGUAGES]
+
+
+def translated(obj: Any, field: str) -> dict[str, str]:
+    """`{lang: value}` from prefetched parler translations (non-empty only)."""
+    return {
+        t.language_code: getattr(t, field)
+        for t in obj.translations.all()
+        if getattr(t, field, "")
+    }
+
+
+def _lang_map(child: serializers.Field) -> serializers.DictField:
+    return serializers.DictField(child=child, required=False)
+
+
+# --- input -------------------------------------------------------------------
+
+
+class CardTextSerializer(serializers.Serializer[dict[str, Any]]):
+    title = serializers.CharField(max_length=250, allow_blank=True, required=False)
+    content = serializers.CharField(allow_blank=True, required=False, max_length=20000)
+    explanation = serializers.CharField(
+        allow_blank=True, required=False, max_length=20000
+    )
+
+
+class AnswerTextSerializer(serializers.Serializer[dict[str, Any]]):
+    text = serializers.CharField(max_length=500, allow_blank=True, required=False)
+
+
+class AnswerInSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(required=False)
+    is_correct = serializers.BooleanField(default=False)
+    sort_order = serializers.IntegerField(min_value=0, default=0)
+    translations = _lang_map(AnswerTextSerializer())
+
+
+class CardInSerializer(serializers.Serializer[dict[str, Any]]):
+    category_id = serializers.IntegerField(required=False, allow_null=True)
+    level = serializers.IntegerField(required=False)
+    translations = _lang_map(CardTextSerializer())
+    answers = AnswerInSerializer(many=True, required=False)
+    active = serializers.BooleanField(required=False)
+    code = serializers.CharField(max_length=20, required=False)
+
+
+class TransitionRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    to = serializers.SlugField(max_length=40)
+
+
+class NameTextSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    description = serializers.CharField(
+        required=False, allow_blank=True, max_length=5000
+    )
+
+
+class CollectionCreateSerializer(serializers.Serializer[dict[str, Any]]):
+    slug = serializers.SlugField(max_length=80)
+    code_prefix = serializers.CharField(max_length=10)
+    languages = serializers.ListField(
+        child=serializers.ChoiceField(LANG_CODES), required=False
+    )
+    max_level = serializers.IntegerField(required=False, min_value=1, max_value=10)
+    owner_email = serializers.EmailField()
+    translations = _lang_map(NameTextSerializer())
+
+
+class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
+    languages = serializers.ListField(
+        child=serializers.CharField(max_length=2), required=False
+    )
+    max_level = serializers.IntegerField(required=False)
+    translations = _lang_map(NameTextSerializer())
+
+
+class EmailInSerializer(serializers.Serializer[dict[str, Any]]):
+    email = serializers.EmailField()
+
+
+class LabelTextSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=120, required=False, allow_blank=True)
+
+
+class CategoryInSerializer(serializers.Serializer[dict[str, Any]]):
+    sort_order = serializers.IntegerField(min_value=0, required=False)
+    translations = _lang_map(LabelTextSerializer())
+
+
+class StatusInSerializer(serializers.Serializer[dict[str, Any]]):
+    key = serializers.SlugField(max_length=40, required=False)
+    sort_order = serializers.IntegerField(min_value=0, required=False)
+    color = serializers.RegexField(r"^#[0-9A-Fa-f]{6}$", required=False)
+    allows_active = serializers.BooleanField(required=False)
+    is_initial = serializers.BooleanField(required=False)
+    translations = _lang_map(LabelTextSerializer())
+
+
+class TransitionTextSerializer(serializers.Serializer[dict[str, Any]]):
+    label = serializers.CharField(max_length=80, required=False, allow_blank=True)
+
+
+class TransitionInSerializer(serializers.Serializer[dict[str, Any]]):
+    allowed_roles = serializers.ChoiceField(
+        ["owner", "owner_moderator"], required=False
+    )
+    translations = _lang_map(TransitionTextSerializer())
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        out = super().to_internal_value(data)
+        for key in ("from", "to"):  # `from` is a Python keyword: read it by hand
+            if isinstance(data, dict) and key in data:
+                out[key] = str(data[key])
+        return out
+
+
+# --- output ------------------------------------------------------------------
+
+
+class StatusOutSerializer(serializers.Serializer[Any]):
+    key = serializers.CharField()
+    name = serializers.SerializerMethodField()
+    color = serializers.CharField()
+    sort_order = serializers.IntegerField()
+    is_initial = serializers.BooleanField()
+    allows_active = serializers.BooleanField()
+
+    def get_name(self, obj: Any) -> dict[str, str]:
+        return translated(obj, "name")
+
+
+class StatusBriefSerializer(serializers.Serializer[Any]):
+    key = serializers.CharField()
+    name = serializers.SerializerMethodField()
+    color = serializers.CharField()
+    allows_active = serializers.BooleanField()
+
+    def get_name(self, obj: Any) -> dict[str, str]:
+        return translated(obj, "name")
+
+
+class TransitionOutSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    from_ = serializers.CharField(source="from_status.key")
+    to = serializers.CharField(source="to_status.key")
+    allowed_roles = serializers.CharField()
+    label = serializers.SerializerMethodField()
+
+    def get_label(self, obj: Any) -> dict[str, str]:
+        return translated(obj, "label")
+
+    def to_representation(self, instance: Any) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        data["from"] = data.pop("from_")
+        return data
+
+
+class CategoryOutSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    sort_order = serializers.IntegerField()
+    name = serializers.SerializerMethodField()
+
+    def get_name(self, obj: Any) -> dict[str, str]:
+        return translated(obj, "name")
+
+
+class MemberOutSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    email = serializers.EmailField(source="user.email")
+    first_name = serializers.CharField(source="user.first_name")
+    last_name = serializers.CharField(source="user.last_name")
+    role = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class CollectionOutSerializer(serializers.Serializer[Any]):
+    slug = serializers.SlugField()
+    code_prefix = serializers.CharField()
+    languages = serializers.ListField(child=serializers.CharField())
+    max_level = serializers.IntegerField()
+    name = serializers.SerializerMethodField()
+    description = serializers.SerializerMethodField()
+    role = serializers.SerializerMethodField()
+
+    def get_name(self, obj: Any) -> dict[str, str]:
+        return translated(obj, "name")
+
+    def get_description(self, obj: Any) -> dict[str, str]:
+        return translated(obj, "description")
+
+    def get_role(self, obj: Any) -> str:
+        return self.context.get("roles", {}).get(obj.pk, "owner")
+
+
+def _image_url(request: Any, card: Any) -> str | None:
+    if not card.image:
+        return None
+    return request.build_absolute_uri(card.image.url) if request else card.image.url
+
+
+class CardListItemSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    category = serializers.IntegerField(source="category_id", allow_null=True)
+    level = serializers.IntegerField()
+    status = StatusBriefSerializer()
+    active = serializers.BooleanField()
+    archived = serializers.SerializerMethodField()
+    has_image = serializers.SerializerMethodField()
+    title = serializers.SerializerMethodField()
+    languages_complete = serializers.SerializerMethodField()
+    correct_answers = serializers.SerializerMethodField()
+    updated_at = serializers.DateTimeField()
+
+    def get_archived(self, obj: Any) -> bool:
+        return obj.archived_at is not None
+
+    def get_has_image(self, obj: Any) -> bool:
+        return bool(obj.image)
+
+    def get_title(self, obj: Any) -> dict[str, str]:
+        return translated(obj, "title")
+
+    def get_languages_complete(self, obj: Any) -> dict[str, bool]:
+        missing = set(obj.missing_languages())
+        return {lang: lang not in missing for lang in obj.collection.languages}
+
+    def get_correct_answers(self, obj: Any) -> int:
+        return obj.correct_answer_count()
+
+
+class AnswerOutSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    is_correct = serializers.BooleanField()
+    sort_order = serializers.IntegerField()
+    translations = serializers.SerializerMethodField()
+
+    def get_translations(self, obj: Any) -> dict[str, dict[str, str]]:
+        return {t.language_code: {"text": t.text} for t in obj.translations.all()}
+
+
+class CardDetailSerializer(CardListItemSerializer):
+    translations = serializers.SerializerMethodField()
+    answers = AnswerOutSerializer(many=True)
+    image_url = serializers.SerializerMethodField()
+    available_transitions = serializers.SerializerMethodField()
+    created_at = serializers.DateTimeField()
+    created_by = serializers.EmailField(
+        source="created_by.email", allow_null=True, default=None
+    )
+    updated_by = serializers.EmailField(
+        source="updated_by.email", allow_null=True, default=None
+    )
+
+    def get_translations(self, obj: Any) -> dict[str, dict[str, str]]:
+        return {
+            t.language_code: {
+                "title": t.title,
+                "content": t.content,
+                "explanation": t.explanation,
+            }
+            for t in obj.translations.all()
+        }
+
+    def get_image_url(self, obj: Any) -> str | None:
+        return _image_url(self.context.get("request"), obj)
+
+    def get_available_transitions(self, obj: Any) -> list[dict[str, Any]]:
+        from apps.collections_app.workflow import allowed_transitions
+
+        user = self.context["request"].user
+        return (
+            [
+                {"id": t.pk, "to": t.to_status.key, "label": translated(t, "label")}
+                for t in allowed_transitions(user, obj)
+            ]
+            if obj.archived_at is None
+            else []
+        )
+
+
+class ChangeLogOutSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    at = serializers.DateTimeField()
+    actor_email = serializers.EmailField(source="actor.email")
+    flashcard_id = serializers.IntegerField(allow_null=True)
+    flashcard_code = serializers.CharField()
+    object_type = serializers.CharField()
+    object_id = serializers.IntegerField()
+    action = serializers.CharField()
+    language = serializers.CharField()
+    field = serializers.CharField()
+    before = serializers.JSONField(allow_null=True)
+    after = serializers.JSONField(allow_null=True)
+    request_id = serializers.UUIDField()

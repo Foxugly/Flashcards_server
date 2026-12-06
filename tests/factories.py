@@ -33,3 +33,15 @@ def make_member(collection: Collection, email: str, role: str = "moderator") -> 
     user = make_user(email)
     CollectionMember.objects.create(collection=collection, user=user, role=role)
     return user
+
+
+def client_for(user: Any, *, mfa: bool = True) -> Any:
+    """An API client with a real JWT; `mfa` sets the second-factor claim."""
+    from rest_framework.test import APIClient
+    from rest_framework_simplejwt.tokens import AccessToken
+
+    token = AccessToken.for_user(user)
+    token["mfa"] = mfa
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    return client
