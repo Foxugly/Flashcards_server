@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.api.views import cards, changelog, collections
+from apps.api.views import cards, changelog, collections, transfers
 from apps.api.views import settings_views as sv
 
 C = "collections/<slug:slug>/"
@@ -8,6 +8,7 @@ CARD = C + "cards/<str:code>/"
 
 urlpatterns = [
     path("collections/", collections.CollectionListView.as_view()),
+    path("transfers/incoming/", transfers.IncomingTransfersView.as_view()),
     path(C, collections.CollectionDetailView.as_view()),
     path(C + "members/", sv.MemberListView.as_view()),
     path(C + "members/<int:member_id>/", sv.MemberDetailView.as_view()),
@@ -18,6 +19,9 @@ urlpatterns = [
     path(C + "transitions/", sv.TransitionListView.as_view()),
     path(C + "transitions/<int:transition_id>/", sv.TransitionDetailView.as_view()),
     path(C + "changelog/", changelog.CollectionChangeLogView.as_view()),
+    path(C + "transfer/", transfers.TransferView.as_view()),
+    path(C + "transfer/accept/", transfers.TransferAcceptView.as_view()),
+    path(C + "transfer/decline/", transfers.TransferDeclineView.as_view()),
     path(C + "cards/", cards.CardListView.as_view()),
     path(CARD, cards.CardDetailView.as_view()),
     path(CARD + "transition/", cards.CardTransitionView.as_view()),

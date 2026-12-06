@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.conf import settings
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 LANG_CODES = [code for code, _ in settings.LANGUAGES]
@@ -191,6 +192,11 @@ class MemberOutSerializer(serializers.Serializer[Any]):
     created_at = serializers.DateTimeField()
 
 
+class TransferBriefSerializer(serializers.Serializer[Any]):
+    to_email = serializers.EmailField()
+    created_at = serializers.DateTimeField()
+
+
 class CollectionOutSerializer(serializers.Serializer[Any]):
     slug = serializers.SlugField()
     code_prefix = serializers.CharField()
@@ -199,6 +205,7 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     name = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
+    pending_transfer = serializers.SerializerMethodField()
 
     def get_name(self, obj: Any) -> dict[str, str]:
         return translated(obj, "name")
@@ -208,6 +215,17 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
 
     def get_role(self, obj: Any) -> str:
         return self.context.get("roles", {}).get(obj.pk, "owner")
+
+    @extend_schema_field(TransferBriefSerializer(allow_null=True))
+    def get_pending_transfer(self, obj: Any) -> dict[str, Any] | None:
+        from apps.collections_app.models import OwnershipTransfer
+
+        t = (
+            OwnershipTransfer.objects.filter(collection=obj)
+            .select_related("to_user")
+            .first()
+        )
+        return {"to_email": t.to_user.email, "created_at": t.created_at} if t else None
 
 
 def _image_url(request: Any, card: Any) -> str | None:
@@ -311,3 +329,18 @@ class ChangeLogOutSerializer(serializers.Serializer[Any]):
     before = serializers.JSONField(allow_null=True)
     after = serializers.JSONField(allow_null=True)
     request_id = serializers.UUIDField()
+
+
+class TransferOutSerializer(serializers.Serializer[Any]):
+    collection = serializers.SlugField(source="collection.slug")
+    collection_name = serializers.SerializerMethodField()
+    from_email = serializers.EmailField(source="from_user.email")
+    to_email = serializers.EmailField(source="to_user.email")
+    created_at = serializers.DateTimeField()
+
+    def get_collection_name(self, obj: Any) -> dict[str, str]:
+        return translated(obj.collection, "name")
+
+
+class TransferProposeSerializer(serializers.Serializer[dict[str, Any]]):
+    member_id = serializers.IntegerField()

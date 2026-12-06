@@ -17,6 +17,7 @@ from apps.collections_app.models import (
     Category,
     Collection,
     CollectionMember,
+    OwnershipTransfer,
     StatusTransition,
     validate_languages,
 )
@@ -129,6 +130,10 @@ def remove_member(collection: Collection, actor: Any, member_id: int) -> None:
         object_type="member",
         before={"user": member.user.email, "role": member.role},
     )
+    # A proposal aimed at the removed moderator goes with them.
+    OwnershipTransfer.objects.filter(
+        collection=collection, to_user=member.user
+    ).delete()
     member.delete()
     rec.flush()
 
@@ -524,5 +529,110 @@ def create_collection(
         },
         object_type="collection",
     )
+    rec.flush()
+    return collection
+
+
+# --- ownership transfer (spec §11) ---------------------------------------------
+
+
+def _no_pending() -> ServiceError:
+    return ServiceError("no_pending_transfer", "There is no transfer waiting for you.")
+
+
+def owned_count(user: Any) -> int:
+    return CollectionMember.objects.filter(
+        user=user, role=CollectionMember.OWNER
+    ).count()
+
+
+@transaction.atomic
+def propose_transfer(
+    collection: Collection, actor: Any, member_id: int
+) -> OwnershipTransfer:
+    """The owner offers the collection to one of its moderators."""
+    owner = collection.members.filter(role=CollectionMember.OWNER).first()
+    if owner is None or owner.user_id != getattr(actor, "pk", None):
+        raise forbidden("Only the owner can hand the collection over.")
+    target = collection.members.select_related("user").filter(pk=member_id).first()
+    if target is None or target.role != CollectionMember.MODERATOR:
+        raise ServiceError("not_a_moderator", "The collection goes to a moderator.")
+    if OwnershipTransfer.objects.filter(collection=collection).exists():
+        raise ServiceError("transfer_pending", "A transfer is already waiting.")
+    transfer = OwnershipTransfer.objects.create(
+        collection=collection, from_user=actor, to_user=target.user
+    )
+    rec = ChangeRecorder(actor, collection)
+    rec.field(
+        target, "transfer_proposed", None, target.user.email, object_type="member"
+    )
+    rec.flush()
+    return transfer
+
+
+def _pending_for(collection: Collection, **who: Any) -> OwnershipTransfer:
+    transfer = (
+        OwnershipTransfer.objects.select_for_update()
+        .select_related("to_user", "from_user")
+        .filter(collection=collection, **who)
+        .first()
+    )
+    if transfer is None:
+        raise _no_pending()
+    return transfer
+
+
+@transaction.atomic
+def cancel_transfer(collection: Collection, actor: Any) -> None:
+    transfer = _pending_for(collection, from_user=actor)
+    rec = ChangeRecorder(actor, collection)
+    rec.field(
+        collection,
+        "transfer_cancelled",
+        transfer.to_user.email,
+        None,
+        object_type="member",
+    )
+    transfer.delete()
+    rec.flush()
+
+
+@transaction.atomic
+def decline_transfer(collection: Collection, actor: Any) -> None:
+    transfer = _pending_for(collection, to_user=actor)
+    rec = ChangeRecorder(actor, collection)
+    rec.field(collection, "transfer_declined", actor.email, None, object_type="member")
+    transfer.delete()
+    rec.flush()
+
+
+@transaction.atomic
+def accept_transfer(collection: Collection, actor: Any) -> Collection:
+    """The moderator takes the collection over; the old owner becomes moderator."""
+    transfer = _pending_for(collection, to_user=actor)
+    target = get_user_model().objects.select_for_update().get(pk=actor.pk)
+    if not target.is_superuser and owned_count(target) >= target.max_collections:
+        raise ServiceError(
+            "collection_limit_reached", "You cannot own more collections."
+        )
+    members = {
+        m.user_id: m
+        for m in collection.members.select_for_update().filter(
+            user_id__in=[transfer.from_user_id, target.pk]
+        )
+    }
+    old, new = members.get(transfer.from_user_id), members.get(target.pk)
+    if old is None or new is None or old.role != CollectionMember.OWNER:
+        transfer.delete()
+        raise _no_pending()
+    rec = ChangeRecorder(actor, collection)
+    # Demote first: one owner per collection at every statement.
+    old.role = CollectionMember.MODERATOR
+    old.save(update_fields=["role"])
+    new.role = CollectionMember.OWNER
+    new.save(update_fields=["role"])
+    rec.field(old, "role", "owner", "moderator", object_type="member")
+    rec.field(new, "role", "moderator", "owner", object_type="member")
+    transfer.delete()
     rec.flush()
     return collection
