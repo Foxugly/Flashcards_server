@@ -53,7 +53,7 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   reference and image; other languages, status and `active` are never touched; an unchanged
   card is not written (no log row). `data/**` is byte-exact (`-text`): never edit a deck text.
 
-## Ops (plan 3, not deployed yet)
+## Ops (live since 2026-12-06)
 
 Port 8015, Redis db 13, vhosts `flashcards-api` / `flashcards.foxugly.com`, own Unix user
 `flashcards` (Fleet model), SSM `/flashcards/prod`. No Celery: mails go out on a background
