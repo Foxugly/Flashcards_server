@@ -1,0 +1,74 @@
+"""Account deactivation (deploy plan A1; Renaud: keep email and name)."""
+
+from __future__ import annotations
+
+import pytest
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.audit.models import ChangeLog
+from apps.collections_app import services
+from tests.factories import PWD, client_for, make_collection, make_member, make_user
+
+URL = "/api/v1/auth/me/deactivate/"
+
+
+@pytest.fixture
+def env(db):
+    c = make_collection()
+    return c, make_member(c, "o@x.be", "owner"), make_member(c, "m@x.be")
+
+
+def test_wrong_password_is_refused(env) -> None:
+    _, _, mod = env
+    resp = client_for(mod).post(URL, {"current_password": "nope"}, format="json")
+    assert resp.status_code == 400 and resp.json()["code"] == "invalid_password"
+
+
+def test_owner_must_transfer_first(env) -> None:
+    _, owner, _ = env
+    resp = client_for(owner).post(URL, {"current_password": PWD}, format="json")
+    assert resp.status_code == 400 and resp.json()["code"] == "owner_must_transfer"
+
+
+def test_moderator_deactivation_keeps_identity_and_leaves_collections(env) -> None:
+    c, owner, mod = env
+    services.propose_transfer(c, owner, c.members.get(user=mod).pk)
+    token = RefreshToken.for_user(mod)
+    resp = client_for(mod).post(URL, {"current_password": PWD}, format="json")
+    assert resp.status_code == 204, resp.content
+    mod.refresh_from_db()
+    assert (mod.is_active, mod.email, mod.first_name) == (
+        False,
+        "m@x.be",
+        mod.first_name,
+    )
+    assert not c.members.filter(user=mod).exists()
+    from apps.collections_app.models import OwnershipTransfer
+
+    assert not OwnershipTransfer.objects.exists()
+    assert BlacklistedToken.objects.filter(token__jti=token["jti"]).exists()
+    assert ChangeLog.objects.filter(object_type="member", action="delete").exists()
+
+
+def test_player_can_deactivate(db) -> None:
+    player = make_user("p@x.be")
+    assert (
+        client_for(player)
+        .post(URL, {"current_password": PWD}, format="json")
+        .status_code
+        == 204
+    )
+    player.refresh_from_db()
+    assert player.is_active is False
+
+
+def test_superadmin_reactivates(db) -> None:
+    root = make_user("r@x.be", is_superuser=True)
+    gone = make_user("g@x.be", is_active=False)
+    resp = client_for(root).patch(
+        f"/api/v1/admin/users/{gone.pk}/", {"is_active": True}, format="json"
+    )
+    assert resp.status_code == 200 and resp.json()["is_active"] is True
+    gone.refresh_from_db()
+    assert gone.is_active is True

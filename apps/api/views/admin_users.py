@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.services import set_active, set_collection_limit
 from apps.api.access import MfaRequired
 from apps.api.views.base import Pages
 from apps.api_auth.policy import token_has_mfa
@@ -25,13 +26,18 @@ class AccountOutSerializer(serializers.Serializer[Any]):
     first_name = serializers.CharField()
     last_name = serializers.CharField()
     email_confirmed = serializers.BooleanField()
+    is_active = serializers.BooleanField()
     is_superuser = serializers.BooleanField()
     max_collections = serializers.IntegerField()
     owned_collections = serializers.IntegerField()
 
 
 class AccountLimitSerializer(serializers.Serializer[dict[str, Any]]):
-    max_collections = serializers.IntegerField(min_value=0, max_value=1000)
+    max_collections = serializers.IntegerField(
+        min_value=0, max_value=1000, required=False
+    )
+    #: Reactivate a deactivated account (or deactivate one).
+    is_active = serializers.BooleanField(required=False)
 
 
 def _accounts() -> Any:
@@ -77,11 +83,11 @@ class AccountDetailView(_SuperadminView):
     def patch(self, request: Request, user_id: int) -> Response:
         s = AccountLimitSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        updated = (
-            get_user_model()
-            .objects.filter(pk=user_id)
-            .update(max_collections=s.validated_data["max_collections"])
-        )
-        if not updated:
+        data = s.validated_data
+        if not get_user_model().objects.filter(pk=user_id).exists():
             raise NotFound()
+        if "max_collections" in data:
+            set_collection_limit(user_id, data["max_collections"])
+        if "is_active" in data:
+            set_active(user_id, data["is_active"])
         return Response(AccountOutSerializer(_accounts().get(pk=user_id)).data)
