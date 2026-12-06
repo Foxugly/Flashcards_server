@@ -135,3 +135,61 @@ def test_incoming_list_needs_the_second_factor_for_members(env) -> None:
     _, _, mod = env
     resp = client_for(mod, mfa=False).get("/api/v1/transfers/incoming/")
     assert resp.status_code == 403 and resp.json()["code"] == "mfa_required"
+
+
+def test_concurrent_proposals_give_transfer_pending_not_500(env) -> None:
+    """S4: the one-proposal constraint must surface as a coded 400."""
+    from unittest import mock
+
+    from django.db import IntegrityError
+
+    c, owner, mod = env
+    with mock.patch(
+        "apps.collections_app.services.OwnershipTransfer.objects.create",
+        side_effect=IntegrityError("duplicate"),
+    ):
+        assert (
+            _code(services.propose_transfer, c, owner, _member_id(c, mod))
+            == "transfer_pending"
+        )
+
+
+@pytest.mark.skipif(
+    __import__("django.db").db.connection.vendor != "postgresql", reason="row locks"
+)
+@pytest.mark.django_db(transaction=True)
+def test_accept_and_remove_racing_keep_exactly_one_owner() -> None:
+    """S1: accept and remove-member serialise on the collection row."""
+    import threading
+
+    from django.db import connections
+
+    c = make_collection()
+    owner = make_member(c, "o@x.be", "owner")
+    mod = make_member(c, "m@x.be")
+    mod.max_collections = 1
+    mod.save()
+    services.propose_transfer(c, owner, _member_id(c, mod))
+    member_id = _member_id(c, mod)
+    barrier = threading.Barrier(2)
+
+    def run(fn) -> None:
+        try:
+            barrier.wait()
+            fn()
+        except ServiceError:
+            pass
+        finally:
+            connections.close_all()
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: services.accept_transfer(c, mod),)),
+        threading.Thread(
+            target=run, args=(lambda: services.remove_member(c, owner, member_id),)
+        ),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert c.members.filter(role="owner").count() == 1

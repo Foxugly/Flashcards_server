@@ -117,8 +117,14 @@ def add_member(
 
 @transaction.atomic
 def remove_member(collection: Collection, actor: Any, member_id: int) -> None:
+    _lock(collection)  # serialises with accept_transfer (S1: never zero owners)
     _require_owner(actor, collection)
-    member = collection.members.select_related("user").filter(pk=member_id).first()
+    member = (
+        collection.members.select_for_update()
+        .select_related("user")
+        .filter(pk=member_id)
+        .first()
+    )
     if member is None:
         raise ServiceError("member_not_found", "No such member.", 404)
     if member.role == CollectionMember.OWNER:
@@ -536,6 +542,11 @@ def create_collection(
 # --- ownership transfer (spec §11) ---------------------------------------------
 
 
+def _lock(collection: Collection) -> None:
+    """Row lock on the collection: member removals and transfers run one at a time."""
+    Collection.objects.select_for_update().filter(pk=collection.pk).first()
+
+
 def _no_pending() -> ServiceError:
     return ServiceError("no_pending_transfer", "There is no transfer waiting for you.")
 
@@ -551,6 +562,7 @@ def propose_transfer(
     collection: Collection, actor: Any, member_id: int
 ) -> OwnershipTransfer:
     """The owner offers the collection to one of its moderators."""
+    _lock(collection)
     owner = collection.members.filter(role=CollectionMember.OWNER).first()
     if owner is None or owner.user_id != getattr(actor, "pk", None):
         raise forbidden("Only the owner can hand the collection over.")
@@ -559,9 +571,15 @@ def propose_transfer(
         raise ServiceError("not_a_moderator", "The collection goes to a moderator.")
     if OwnershipTransfer.objects.filter(collection=collection).exists():
         raise ServiceError("transfer_pending", "A transfer is already waiting.")
-    transfer = OwnershipTransfer.objects.create(
-        collection=collection, from_user=actor, to_user=target.user
-    )
+    try:
+        with transaction.atomic():
+            transfer = OwnershipTransfer.objects.create(
+                collection=collection, from_user=actor, to_user=target.user
+            )
+    except IntegrityError as exc:  # one proposal per collection
+        raise ServiceError(
+            "transfer_pending", "A transfer is already waiting."
+        ) from exc
     rec = ChangeRecorder(actor, collection)
     rec.field(
         target, "transfer_proposed", None, target.user.email, object_type="member"
@@ -584,6 +602,7 @@ def _pending_for(collection: Collection, **who: Any) -> OwnershipTransfer:
 
 @transaction.atomic
 def cancel_transfer(collection: Collection, actor: Any) -> None:
+    _lock(collection)
     transfer = _pending_for(collection, from_user=actor)
     rec = ChangeRecorder(actor, collection)
     rec.field(
@@ -599,6 +618,7 @@ def cancel_transfer(collection: Collection, actor: Any) -> None:
 
 @transaction.atomic
 def decline_transfer(collection: Collection, actor: Any) -> None:
+    _lock(collection)
     transfer = _pending_for(collection, to_user=actor)
     rec = ChangeRecorder(actor, collection)
     rec.field(collection, "transfer_declined", actor.email, None, object_type="member")
@@ -609,6 +629,7 @@ def decline_transfer(collection: Collection, actor: Any) -> None:
 @transaction.atomic
 def accept_transfer(collection: Collection, actor: Any) -> Collection:
     """The moderator takes the collection over; the old owner becomes moderator."""
+    _lock(collection)
     transfer = _pending_for(collection, to_user=actor)
     target = get_user_model().objects.select_for_update().get(pk=actor.pk)
     if not target.is_superuser and owned_count(target) >= target.max_collections:
@@ -623,7 +644,6 @@ def accept_transfer(collection: Collection, actor: Any) -> Collection:
     }
     old, new = members.get(transfer.from_user_id), members.get(target.pk)
     if old is None or new is None or old.role != CollectionMember.OWNER:
-        transfer.delete()
         raise _no_pending()
     rec = ChangeRecorder(actor, collection)
     # Demote first: one owner per collection at every statement.
