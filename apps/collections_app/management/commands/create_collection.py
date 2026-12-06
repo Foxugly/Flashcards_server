@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
 from apps.collections_app.models import Collection, CollectionMember
+from apps.collections_app.workflow import install_default_workflow
 
 
 class Command(BaseCommand):
@@ -37,6 +38,7 @@ class Command(BaseCommand):
             CollectionMember.objects.create(
                 collection=collection, user=owner, role=CollectionMember.OWNER
             )
+            install_default_workflow(collection)
         self.stdout.write(
             self.style.SUCCESS(f"Collection {collection.slug!r} created.")
         )

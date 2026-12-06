@@ -140,3 +140,4 @@ def test_create_collection_command() -> None:
     c = Collection.objects.get(slug="reglement-wp")
     assert c.members.get().user.email == "owner@x.be"
     assert c.members.get().role == "owner"
+    assert c.statuses.count() == 3  # default workflow installed

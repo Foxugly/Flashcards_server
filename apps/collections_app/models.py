@@ -114,3 +114,77 @@ class Category(TranslatableModel):
             self.safe_translation_getter("name", any_language=True)
             or f"Category#{self.pk}"
         )
+
+
+class CardStatus(TranslatableModel):
+    """A workflow status of a collection (spec §4bis)."""
+
+    collection = models.ForeignKey(
+        Collection, on_delete=models.CASCADE, related_name="statuses"
+    )
+    key = models.SlugField(max_length=40)
+    sort_order = models.PositiveIntegerField(default=0)
+    color = models.CharField(
+        max_length=7,
+        default="#64748B",
+        validators=[RegexValidator(r"^#[0-9A-Fa-f]{6}$", "A #RRGGBB colour.")],
+    )
+    #: New cards start here; exactly one per collection.
+    is_initial = models.BooleanField(default=False)
+    #: A card in this status may be active (it then needs a correct answer).
+    allows_active = models.BooleanField(default=False)
+    translations = TranslatedFields(name=models.CharField(max_length=80))
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["collection", "key"], name="status_key_unique"
+            ),
+            models.UniqueConstraint(
+                fields=["collection"],
+                condition=Q(is_initial=True),
+                name="one_initial_status_per_collection",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.collection_id}:{self.key}"
+
+
+class StatusTransition(TranslatableModel):
+    """A permitted move between two statuses, and who may make it."""
+
+    OWNER = "owner"
+    OWNER_MODERATOR = "owner_moderator"
+    ROLES = [(OWNER, "Owner only"), (OWNER_MODERATOR, "Owner and moderators")]
+
+    collection = models.ForeignKey(
+        Collection, on_delete=models.CASCADE, related_name="transitions"
+    )
+    from_status = models.ForeignKey(
+        CardStatus, on_delete=models.CASCADE, related_name="+"
+    )
+    to_status = models.ForeignKey(
+        CardStatus, on_delete=models.CASCADE, related_name="+"
+    )
+    allowed_roles = models.CharField(
+        max_length=16, choices=ROLES, default=OWNER_MODERATOR
+    )
+    #: Button text; blank = the target status name.
+    translations = TranslatedFields(label=models.CharField(max_length=80, blank=True))
+
+    class Meta:
+        ordering = ["from_status__sort_order", "to_status__sort_order", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["from_status", "to_status"], name="transition_unique"
+            ),
+            models.CheckConstraint(
+                condition=~Q(from_status=models.F("to_status")),
+                name="transition_distinct_statuses",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.from_status_id}->{self.to_status_id}"
