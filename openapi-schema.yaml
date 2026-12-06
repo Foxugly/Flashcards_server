@@ -3,6 +3,69 @@ info:
   title: Flashcards API
   version: 1.0.0
 paths:
+  /api/v1/admin/users/:
+    get:
+      operationId: admin_users_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Email contains
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAccountOutList'
+          description: ''
+  /api/v1/admin/users/{user_id}/:
+    patch:
+      operationId: admin_users_update
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAccountLimit'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAccountLimit'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAccountLimit'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOut'
+          description: ''
   /api/v1/auth/confirm/:
     post:
       operationId: auth_confirm
@@ -1237,6 +1300,113 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/transfer/:
+    get:
+      operationId: transfer_retrieve
+      description: 'Owner: see, propose (`{member_id}`) or cancel the pending transfer.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferOut'
+          description: ''
+        '204':
+          description: No response body
+    post:
+      operationId: transfer_propose
+      description: 'Owner: see, propose (`{member_id}`) or cancel the pending transfer.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferPropose'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TransferPropose'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TransferPropose'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferOut'
+          description: ''
+    delete:
+      operationId: transfer_cancel
+      description: 'Owner: see, propose (`{member_id}`) or cancel the pending transfer.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/collections/{slug}/transfer/accept/:
+    post:
+      operationId: transfer_accept
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/collections/{slug}/transfer/decline/:
+    post:
+      operationId: transfer_decline
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/collections/{slug}/transitions/:
     get:
       operationId: transitions_list
@@ -1353,8 +1523,54 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/transfers/incoming/:
+    get:
+      operationId: transfers_incoming
+      description: Proposals waiting for the caller (shown on « Mes collections »).
+      tags:
+      - transfers
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TransferOut'
+          description: ''
 components:
   schemas:
+    AccountOut:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email_confirmed:
+          type: boolean
+        is_superuser:
+          type: boolean
+        max_collections:
+          type: integer
+        owned_collections:
+          type: integer
+      required:
+      - email
+      - email_confirmed
+      - first_name
+      - id
+      - is_superuser
+      - last_name
+      - max_collections
+      - owned_collections
     AllowedRolesEnum:
       enum:
       - owner
@@ -1678,7 +1894,6 @@ components:
             $ref: '#/components/schemas/NameText'
       required:
       - code_prefix
-      - owner_email
       - slug
     CollectionOut:
       type: object
@@ -1707,12 +1922,18 @@ components:
         role:
           type: string
           readOnly: true
+        pending_transfer:
+          allOf:
+          - $ref: '#/components/schemas/TransferBrief'
+          nullable: true
+          readOnly: true
       required:
       - code_prefix
       - description
       - languages
       - max_level
       - name
+      - pending_transfer
       - role
       - slug
     Confirm:
@@ -1902,6 +2123,29 @@ components:
         description:
           type: string
           maxLength: 5000
+    PaginatedAccountOutList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountOut'
     PaginatedCardListItemList:
       type: object
       required:
@@ -1948,6 +2192,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ChangeLogOut'
+    PatchedAccountLimit:
+      type: object
+      properties:
+        max_collections:
+          type: integer
+          maximum: 1000
+          minimum: 0
     PatchedCardIn:
       type: object
       properties:
@@ -2062,6 +2313,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Membership'
+          readOnly: true
+        max_collections:
+          type: integer
+          readOnly: true
+        owned_collections:
+          type: integer
           readOnly: true
     RefreshRequest:
       type: object
@@ -2209,6 +2466,51 @@ components:
       required:
       - access
       - user
+    TransferBrief:
+      type: object
+      properties:
+        to_email:
+          type: string
+          format: email
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - to_email
+    TransferOut:
+      type: object
+      properties:
+        collection:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        collection_name:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+        from_email:
+          type: string
+          format: email
+        to_email:
+          type: string
+          format: email
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - collection
+      - collection_name
+      - created_at
+      - from_email
+      - to_email
+    TransferPropose:
+      type: object
+      properties:
+        member_id:
+          type: integer
+      required:
+      - member_id
     TransitionIn:
       type: object
       properties:
@@ -2305,12 +2607,20 @@ components:
           items:
             $ref: '#/components/schemas/Membership'
           readOnly: true
+        max_collections:
+          type: integer
+          readOnly: true
+        owned_collections:
+          type: integer
+          readOnly: true
       required:
       - email
       - id
       - is_superuser
+      - max_collections
       - memberships
       - mfa_enabled
+      - owned_collections
   securitySchemes:
     jwtAuth:
       type: http

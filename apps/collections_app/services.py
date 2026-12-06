@@ -17,6 +17,7 @@ from apps.collections_app.models import (
     Category,
     Collection,
     CollectionMember,
+    OwnershipTransfer,
     StatusTransition,
     validate_languages,
 )
@@ -116,8 +117,14 @@ def add_member(
 
 @transaction.atomic
 def remove_member(collection: Collection, actor: Any, member_id: int) -> None:
+    _lock(collection)  # serialises with accept_transfer (S1: never zero owners)
     _require_owner(actor, collection)
-    member = collection.members.select_related("user").filter(pk=member_id).first()
+    member = (
+        collection.members.select_for_update()
+        .select_related("user")
+        .filter(pk=member_id)
+        .first()
+    )
     if member is None:
         raise ServiceError("member_not_found", "No such member.", 404)
     if member.role == CollectionMember.OWNER:
@@ -129,6 +136,10 @@ def remove_member(collection: Collection, actor: Any, member_id: int) -> None:
         object_type="member",
         before={"user": member.user.email, "role": member.role},
     )
+    # A proposal aimed at the removed moderator goes with them.
+    OwnershipTransfer.objects.filter(
+        collection=collection, to_user=member.user
+    ).delete()
     member.delete()
     rec.flush()
 
@@ -446,27 +457,49 @@ def create_collection(
     *,
     slug: str,
     code_prefix: str,
-    owner_email: str,
     translations: dict[str, Any],
+    owner_email: str | None = None,
     languages: list[str] | None = None,
     max_level: int = 3,
 ) -> Collection:
-    """Superadmin only: a new collection, its owner and the default workflow."""
+    """A new collection, its owner and the default workflow (spec §11).
+
+    The superadmin may create for anyone and has no limit. Any other confirmed
+    account creates for itself, within `max_collections` (owned collections
+    are counted, under a row lock on the account so two requests cannot both
+    take the last place).
+    """
     from apps.collections_app.workflow import install_default_workflow
 
-    if not getattr(actor, "is_superuser", False):
-        raise forbidden("Only the superadmin creates collections.")
+    user_model = get_user_model()
+    if getattr(actor, "is_superuser", False):
+        owner = actor
+        if owner_email:
+            owner = user_model.objects.filter(
+                email=str(owner_email).strip().lower(),
+                email_confirmed=True,
+                is_active=True,
+            ).first()
+            if owner is None:
+                raise ServiceError(
+                    "user_not_found", "No confirmed account with this email."
+                )
+    else:
+        if not getattr(actor, "email_confirmed", False):
+            raise forbidden("Confirm your email address first.")
+        if owner_email and str(owner_email).strip().lower() != actor.email:
+            raise forbidden("You can only create a collection for yourself.")
+        owner = user_model.objects.select_for_update().get(pk=actor.pk)
+        owned = CollectionMember.objects.filter(
+            user=owner, role=CollectionMember.OWNER
+        ).count()
+        if owned >= owner.max_collections:
+            raise ServiceError(
+                "collection_limit_reached",
+                "You cannot own more collections: ask for a higher limit.",
+            )
     if Collection.objects.filter(slug=slug).exists():
         raise ServiceError("slug_taken", f"The slug {slug!r} is already used.")
-    owner = (
-        get_user_model()
-        .objects.filter(
-            email=str(owner_email).strip().lower(), email_confirmed=True, is_active=True
-        )
-        .first()
-    )
-    if owner is None:
-        raise ServiceError("user_not_found", "No confirmed account with this email.")
     collection = Collection(slug=slug, code_prefix=code_prefix, max_level=max_level)
     if languages is not None:
         collection.languages = list(languages)
@@ -488,6 +521,7 @@ def create_collection(
     CollectionMember.objects.create(
         collection=collection, user=owner, role=CollectionMember.OWNER
     )
+    # Owners need the second factor: their current sessions skipped it.
     revoke_refresh_tokens(owner.pk)
     install_default_workflow(collection)
     rec = ChangeRecorder(actor, collection)
@@ -501,5 +535,124 @@ def create_collection(
         },
         object_type="collection",
     )
+    rec.flush()
+    return collection
+
+
+# --- ownership transfer (spec §11) ---------------------------------------------
+
+
+def _lock(collection: Collection) -> None:
+    """Row lock on the collection: member removals and transfers run one at a time."""
+    Collection.objects.select_for_update().filter(pk=collection.pk).first()
+
+
+def _no_pending() -> ServiceError:
+    return ServiceError("no_pending_transfer", "There is no transfer waiting for you.")
+
+
+def owned_count(user: Any) -> int:
+    return CollectionMember.objects.filter(
+        user=user, role=CollectionMember.OWNER
+    ).count()
+
+
+@transaction.atomic
+def propose_transfer(
+    collection: Collection, actor: Any, member_id: int
+) -> OwnershipTransfer:
+    """The owner offers the collection to one of its moderators."""
+    _lock(collection)
+    owner = collection.members.filter(role=CollectionMember.OWNER).first()
+    if owner is None or owner.user_id != getattr(actor, "pk", None):
+        raise forbidden("Only the owner can hand the collection over.")
+    target = collection.members.select_related("user").filter(pk=member_id).first()
+    if target is None or target.role != CollectionMember.MODERATOR:
+        raise ServiceError("not_a_moderator", "The collection goes to a moderator.")
+    if OwnershipTransfer.objects.filter(collection=collection).exists():
+        raise ServiceError("transfer_pending", "A transfer is already waiting.")
+    try:
+        with transaction.atomic():
+            transfer = OwnershipTransfer.objects.create(
+                collection=collection, from_user=actor, to_user=target.user
+            )
+    except IntegrityError as exc:  # one proposal per collection
+        raise ServiceError(
+            "transfer_pending", "A transfer is already waiting."
+        ) from exc
+    rec = ChangeRecorder(actor, collection)
+    rec.field(
+        target, "transfer_proposed", None, target.user.email, object_type="member"
+    )
+    rec.flush()
+    return transfer
+
+
+def _pending_for(collection: Collection, **who: Any) -> OwnershipTransfer:
+    transfer = (
+        OwnershipTransfer.objects.select_for_update()
+        .select_related("to_user", "from_user")
+        .filter(collection=collection, **who)
+        .first()
+    )
+    if transfer is None:
+        raise _no_pending()
+    return transfer
+
+
+@transaction.atomic
+def cancel_transfer(collection: Collection, actor: Any) -> None:
+    _lock(collection)
+    transfer = _pending_for(collection, from_user=actor)
+    rec = ChangeRecorder(actor, collection)
+    rec.field(
+        collection,
+        "transfer_cancelled",
+        transfer.to_user.email,
+        None,
+        object_type="member",
+    )
+    transfer.delete()
+    rec.flush()
+
+
+@transaction.atomic
+def decline_transfer(collection: Collection, actor: Any) -> None:
+    _lock(collection)
+    transfer = _pending_for(collection, to_user=actor)
+    rec = ChangeRecorder(actor, collection)
+    rec.field(collection, "transfer_declined", actor.email, None, object_type="member")
+    transfer.delete()
+    rec.flush()
+
+
+@transaction.atomic
+def accept_transfer(collection: Collection, actor: Any) -> Collection:
+    """The moderator takes the collection over; the old owner becomes moderator."""
+    _lock(collection)
+    transfer = _pending_for(collection, to_user=actor)
+    target = get_user_model().objects.select_for_update().get(pk=actor.pk)
+    if not target.is_superuser and owned_count(target) >= target.max_collections:
+        raise ServiceError(
+            "collection_limit_reached", "You cannot own more collections."
+        )
+    members = {
+        m.user_id: m
+        for m in collection.members.select_for_update().filter(
+            user_id__in=[transfer.from_user_id, target.pk]
+        )
+    }
+    old, new = members.get(transfer.from_user_id), members.get(target.pk)
+    if old is None or new is None or old.role != CollectionMember.OWNER:
+        raise _no_pending()
+    rec = ChangeRecorder(actor, collection)
+    # Demote first: one owner per collection at every statement.
+    old.role = CollectionMember.MODERATOR
+    old.save(update_fields=["role"])
+    new.role = CollectionMember.OWNER
+    new.save(update_fields=["role"])
+    rec.field(old, "role", "owner", "moderator", object_type="member")
+    rec.field(new, "role", "moderator", "owner", object_type="member")
+    transfer.delete()
     rec.flush()
     return collection

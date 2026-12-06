@@ -42,6 +42,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     last_name = models.CharField(max_length=150, blank=True)
     email_confirmed = models.BooleanField(default=False)
     ui_language = models.CharField(max_length=2, choices=UI_LANGUAGES, default="fr")
+    #: How many collections this account may own (spec §11). 0 = none; the
+    #: superadmin has no limit. Compared to the owned count, never decremented.
+    max_collections = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)

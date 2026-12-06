@@ -4,7 +4,6 @@ from typing import Any
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -50,9 +49,8 @@ class CollectionListView(APIView):
         responses={201: CollectionOutSerializer},
     )
     def post(self, request: Request) -> Response:
-        if not request.user.is_superuser:
-            raise PermissionDenied("Only the superadmin creates collections.")
-        if not token_has_mfa(request):
+        # Any confirmed account within its limit (spec §11); the service decides.
+        if mfa_required(request.user) and not token_has_mfa(request):
             raise MfaRequired()
         s = CollectionCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)

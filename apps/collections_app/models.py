@@ -188,3 +188,23 @@ class StatusTransition(TranslatableModel):
 
     def __str__(self) -> str:
         return f"{self.from_status_id}->{self.to_status_id}"
+
+
+class OwnershipTransfer(models.Model):
+    """The owner's pending offer to hand the collection over to a moderator."""
+
+    collection = models.OneToOneField(
+        Collection, on_delete=models.CASCADE, related_name="pending_transfer"
+    )
+    from_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    to_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="incoming_transfers",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.collection_id}: {self.from_user_id} -> {self.to_user_id}"
