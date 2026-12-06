@@ -88,6 +88,9 @@ def filter_cards(request: Request, qs: Any) -> Any:
 
 
 class CardListView(CollectionView):
+    #: Declares the page envelope in the schema (the view paginates by hand).
+    pagination_class = Pages
+
     @extend_schema(
         operation_id="cards_list",
         parameters=LIST_PARAMS,

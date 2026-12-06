@@ -524,6 +524,18 @@ paths:
         name: missing_language
         schema:
           type: string
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
       - in: query
         name: q
         schema:
@@ -550,9 +562,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CardListItem'
+                $ref: '#/components/schemas/PaginatedCardListItemList'
           description: ''
     post:
       operationId: cards_create
@@ -696,6 +706,18 @@ paths:
         name: field
         schema:
           type: string
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
       - in: query
         name: since
         schema:
@@ -720,9 +742,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ChangeLogOut'
+                $ref: '#/components/schemas/PaginatedChangeLogOutList'
           description: ''
   /api/v1/collections/{slug}/cards/{code}/image/:
     post:
@@ -983,6 +1003,18 @@ paths:
         name: field
         schema:
           type: string
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
       - in: query
         name: since
         schema:
@@ -1007,9 +1039,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ChangeLogOut'
+                $ref: '#/components/schemas/PaginatedChangeLogOutList'
           description: ''
   /api/v1/collections/{slug}/members/:
     get:
@@ -1872,6 +1902,52 @@ components:
         description:
           type: string
           maxLength: 5000
+    PaginatedCardListItemList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardListItem'
+    PaginatedChangeLogOutList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangeLogOut'
     PatchedCardIn:
       type: object
       properties:

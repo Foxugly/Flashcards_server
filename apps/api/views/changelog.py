@@ -40,6 +40,9 @@ def _moment(raw: str, name: str, *, end: bool) -> datetime:
 class _LogView(CollectionView):
     """Read-only: only GET is defined, every other method is 405."""
 
+    #: Declares the page envelope in the schema (the view paginates by hand).
+    pagination_class = LogPages
+
     def page(self, request: Request, qs: Any) -> Response:
         p = request.query_params
         if card := p.get("card"):

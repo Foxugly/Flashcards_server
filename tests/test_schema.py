@@ -23,3 +23,18 @@ def test_committed_schema_is_current(tmp_path: Path) -> None:
         "openapi-schema.yaml is stale: regenerate it with "
         "`python manage.py spectacular --file openapi-schema.yaml --validate`"
     )
+
+
+def test_paginated_endpoints_declare_the_page_envelope() -> None:
+    import yaml
+
+    schema = yaml.safe_load(COMMITTED.read_text(encoding="utf-8"))
+    for path, ref in [
+        ("/api/v1/collections/{slug}/cards/", "PaginatedCardListItemList"),
+        ("/api/v1/collections/{slug}/changelog/", "PaginatedChangeLogOutList"),
+        ("/api/v1/collections/{slug}/cards/{code}/changelog/", "PaginatedChangeLogOutList"),
+    ]:
+        body = schema["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
+        assert body["schema"]["$ref"].endswith(ref), path
+        props = schema["components"]["schemas"][ref]["properties"]
+        assert {"count", "next", "previous", "results"} <= set(props)
