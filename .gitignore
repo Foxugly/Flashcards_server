@@ -28,3 +28,4 @@ RELEASE
 # Local media (uploads)
 media/
 locale/**/*.mo
+data/*.zip

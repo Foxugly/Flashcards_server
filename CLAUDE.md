@@ -20,7 +20,7 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   `CardStatus` + `StatusTransition` (workflow), `permissions.py` (single source of truth for
   rights), `workflow.py`, `services.py` (owner writes).
 - `apps/cards`: `Flashcard` (+ `explanation`), `Answer`, `codes.next_code` (row lock),
-  `images.clean_image` (Pillow re-encode), `services.py` (every card write).
+  `images.clean_image` (Pillow re-encode; SVG via `svg.clean_svg` allow-list), `importer.py`, `services.py` (every card write).
 - `apps/audit`: `ChangeLog` (append-only: model + queryset guard, PostgreSQL trigger refusing
   UPDATE/DELETE), `ChangeRecorder`.
 - `apps/api`: REST views under `/api/v1/collections/<slug>/…`, `{code, detail}` errors.
@@ -47,6 +47,11 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
 - First collection: `manage.py createsuperuser`, then
   `manage.py create_collection --slug reglement-wp --prefix WP --owner <email> --name-fr "Règlement WP"`
   (or `POST /api/v1/collections/` as superadmin).
+- Import a deck (re-runnable, keyed on the card id, owner only, `--dry-run` first):
+  `manage.py import_cards data/flashcards-water-polo --collection reglement-wp --actor <owner email>`.
+  The deck is the source of truth for the reference-language texts, answers, category, level,
+  reference and image; other languages, status and `active` are never touched; an unchanged
+  card is not written (no log row). `data/**` is byte-exact (`-text`): never edit a deck text.
 
 ## Ops (plan 3, not deployed yet)
 
