@@ -30,3 +30,13 @@ def _fast_password_hasher(settings: Any) -> None:
 def _media_root(settings: Any, tmp_path: Any) -> None:
     # Uploaded images go to a per-test directory, never the repo's media/.
     settings.MEDIA_ROOT = str(tmp_path / "media")
+
+
+@pytest.fixture
+def api_user(db: Any) -> Any:
+    """A confirmed superadmin: the TOTP step applies (policy.mfa_required)."""
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.create_superuser(
+        "admin@example.test", "fleet-password"
+    )
