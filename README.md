@@ -42,7 +42,3 @@ OpenAPI: `openapi-schema.yaml` (regenerate with
 | `/api/v1/collections/<slug>/cards/` | list (filters: `status` repeatable, `category`, `level`, `active`, `archived`, `missing_language`, `has_image`, `q`) / create |
 | `/api/v1/collections/<slug>/cards/<code>/{,transition/,image/,archive/,restore/,changelog/}` | card |
 | `/api/v1/collections/<slug>/changelog/` | change log (read-only) |
-
-## License
-
-MIT
