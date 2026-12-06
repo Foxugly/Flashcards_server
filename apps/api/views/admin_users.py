@@ -89,5 +89,5 @@ class AccountDetailView(_SuperadminView):
         if "max_collections" in data:
             set_collection_limit(user_id, data["max_collections"])
         if "is_active" in data:
-            set_active(user_id, data["is_active"])
+            set_active(request.user, user_id, data["is_active"])
         return Response(AccountOutSerializer(_accounts().get(pk=user_id)).data)

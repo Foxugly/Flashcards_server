@@ -72,3 +72,37 @@ def test_superadmin_reactivates(db) -> None:
     assert resp.status_code == 200 and resp.json()["is_active"] is True
     gone.refresh_from_db()
     assert gone.is_active is True
+
+
+def test_owner_gets_the_same_answer_whatever_the_password(env) -> None:
+    """No password oracle: ownership is checked first."""
+    _, owner, _ = env
+    resp = client_for(owner).post(URL, {"current_password": "wrong"}, format="json")
+    assert resp.json()["code"] == "owner_must_transfer"
+
+
+def test_deactivation_is_throttled(env, settings) -> None:
+    _, _, mod = env
+    settings.REST_FRAMEWORK = {
+        **settings.REST_FRAMEWORK,
+        "DEFAULT_THROTTLE_RATES": {
+            **settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"],
+            "deactivate": "2/hour",
+        },
+    }
+    client = client_for(mod)
+    codes = [
+        client.post(URL, {"current_password": "nope"}, format="json").status_code
+        for _ in range(3)
+    ]
+    assert codes == [400, 400, 429]
+
+
+def test_admin_deactivation_revokes_sessions(db) -> None:
+    root = make_user("r@x.be", is_superuser=True)
+    user = make_user("u@x.be")
+    token = RefreshToken.for_user(user)
+    client_for(root).patch(
+        f"/api/v1/admin/users/{user.pk}/", {"is_active": False}, format="json"
+    )
+    assert BlacklistedToken.objects.filter(token__jti=token["jti"]).exists()

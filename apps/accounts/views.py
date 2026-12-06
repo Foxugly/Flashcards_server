@@ -32,7 +32,11 @@ from apps.accounts.serializers import (
     ResetConfirmSerializer,
 )
 from apps.accounts.services import deactivate_account
-from apps.accounts.throttles import EmailRateThrottle, RegisterRateThrottle
+from apps.accounts.throttles import (
+    DeactivateRateThrottle,
+    EmailRateThrottle,
+    RegisterRateThrottle,
+)
 from apps.accounts.turnstile import remote_ip, turnstile_enabled, verify_turnstile_token
 from apps.api_auth.serializers import ErrorSerializer
 
@@ -209,6 +213,8 @@ class DeactivateSerializer(serializers.Serializer[dict[str, Any]]):
 
 class DeactivateView(APIView):
     """The signed-in account deactivates itself (email and name are kept)."""
+
+    throttle_classes = [DeactivateRateThrottle]
 
     @extend_schema(
         operation_id="auth_me_deactivate",

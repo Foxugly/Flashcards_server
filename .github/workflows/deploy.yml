@@ -171,7 +171,7 @@ jobs:
             'systemctl restart flashcards-gunicorn'
             'ok=0'
             "for i in \$(seq 1 30); do if curl -fsS --max-time 5 -o /dev/null -H 'Host: flashcards-api.foxugly.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8015/health/; then ok=1; break; fi; sleep 2; done"
-            "[ \"\$ok\" = 1 ] || { echo 'ERROR: flashcards-gunicorn not healthy on 127.0.0.1:8015 after 60 s' >&2; journalctl -u flashcards-gunicorn -n 50 --no-pager >&2 || true; exit 1; }"
+            "[ \"\$ok\" = 1 ] || { echo 'ERROR: flashcards-gunicorn not healthy on 127.0.0.1:8015 after 60 s' >&2; echo 'See journalctl -u flashcards-gunicorn on the box (public repo: no logs here)' >&2; exit 1; }"
             'chown -R -h flashcards:flashcards "$A"'
             'sudo -u flashcards chmod -R g-w,o-rwx "$A"'
             'rm -rf "$T" "$S"'

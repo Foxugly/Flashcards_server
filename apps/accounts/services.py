@@ -19,9 +19,20 @@ def set_collection_limit(user_id: int, limit: int) -> bool:
     )
 
 
-def set_active(user_id: int, active: bool) -> bool:
-    """Superadmin: (re)activate an account. False if no such account."""
-    return bool(get_user_model().objects.filter(pk=user_id).update(is_active=active))
+def set_active(actor: Any, user_id: int, active: bool) -> bool:
+    """Superadmin: (re)activate or deactivate an account. False if no such account.
+
+    Deactivating goes through the same path as self-deactivation (memberships
+    removed, sessions revoked; refused while the account owns a collection).
+    """
+    user = get_user_model().objects.filter(pk=user_id).first()
+    if user is None:
+        return False
+    if active:
+        get_user_model().objects.filter(pk=user_id).update(is_active=True)
+    else:
+        _leave(user, actor)
+    return True
 
 
 def deactivate_account(user: Any, password: str) -> None:
@@ -30,6 +41,23 @@ def deactivate_account(user: Any, password: str) -> None:
     Refused while it owns a collection (transfer it first). Its memberships are
     removed (logged like a removal), pending transfers dropped, sessions revoked.
     """
+
+    from apps.collections_app.errors import ServiceError
+    from apps.collections_app.models import CollectionMember as _Member
+
+    # Ownership first: an owner gets the same answer whatever password was sent.
+    if _Member.objects.filter(user=user, role=_Member.OWNER).exists():
+        raise ServiceError(
+            "owner_must_transfer",
+            "Hand your collections over to a moderator before leaving.",
+        )
+    if not user.check_password(password):
+        raise ServiceError("invalid_password", "The password is not correct.")
+    _leave(user, user)
+
+
+def _leave(user: Any, actor: Any) -> None:
+    """Leave all collections (logged), drop transfers, disable, revoke sessions."""
     from django.db import transaction
 
     from apps.api_auth.sessions import revoke_refresh_tokens
@@ -37,8 +65,6 @@ def deactivate_account(user: Any, password: str) -> None:
     from apps.collections_app.errors import ServiceError
     from apps.collections_app.models import CollectionMember, OwnershipTransfer
 
-    if not user.check_password(password):
-        raise ServiceError("invalid_password", "The password is not correct.")
     with transaction.atomic():
         locked = get_user_model().objects.select_for_update().get(pk=user.pk)
         if CollectionMember.objects.filter(
@@ -51,7 +77,7 @@ def deactivate_account(user: Any, password: str) -> None:
         for member in CollectionMember.objects.select_related("collection").filter(
             user=locked
         ):
-            rec = ChangeRecorder(locked, member.collection)
+            rec = ChangeRecorder(actor, member.collection)
             rec.action(
                 member,
                 "delete",

@@ -252,6 +252,7 @@ REST_FRAMEWORK = {
         "mfa_user": _env("THROTTLE_MFA_USER", "5/min"),
         "register": _env("THROTTLE_REGISTER", "10/hour"),
         "email": _env("THROTTLE_EMAIL", "5/hour"),
+        "deactivate": _env("THROTTLE_DEACTIVATE", "5/hour"),
     },
     # nginx is the single reverse proxy: trust only the last X-Forwarded-For
     # entry, never what the client put there itself.
