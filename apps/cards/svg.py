@@ -107,6 +107,8 @@ ATTRS = frozenset(
 #: url(...) may only point inside the document (url(#id)).
 _URL = re.compile(r"url\(\s*([^)]*)\)", re.IGNORECASE)
 _LOCAL = re.compile(r"#[A-Za-z_][\w.-]*")
+#: Deeper trees are refused (serialising them would overflow the stack).
+MAX_DEPTH = 64
 
 
 def _invalid(detail: str) -> ServiceError:
@@ -125,6 +127,15 @@ def looks_like_svg(data: bytes) -> bool:
     return head.startswith(b"<?xml") or head.startswith(b"<svg") or b"<svg" in head
 
 
+def _check_depth(root: ET.Element) -> None:
+    stack = [(root, 1)]
+    while stack:
+        el, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            raise _invalid("The SVG file is nested too deeply.")
+        stack.extend((child, depth + 1) for child in el)
+
+
 def clean_svg(data: bytes) -> bytes:
     """Return the re-serialised SVG, or raise ServiceError("invalid_image")."""
     try:
@@ -137,6 +148,7 @@ def clean_svg(data: bytes) -> bytes:
         ) from exc
     if root.tag != f"{{{SVG_NS}}}svg":
         raise _invalid("The file is not an SVG image.")
+    _check_depth(root)
     for el in root.iter():
         if not isinstance(
             el.tag, str
@@ -149,6 +161,8 @@ def clean_svg(data: bytes) -> bytes:
             ans, attr = _local_name(name)
             if ans is not None or attr not in ATTRS:
                 raise _invalid(f"The SVG attribute {attr!r} is not allowed.")
+            if "\\" in value:  # CSS escapes could hide a url(...)
+                raise _invalid("The SVG file contains forbidden content.")
             for target in _URL.findall(value):
                 if not _LOCAL.fullmatch(target.strip().strip("'\"")):
                     raise _invalid("The SVG file refers to an external resource.")

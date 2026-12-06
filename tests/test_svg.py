@@ -71,3 +71,16 @@ def test_every_real_illustration_passes() -> None:
     for f in files:
         out = clean_image(SimpleUploadedFile(f.name, f.read_bytes()))
         assert out.name.endswith(".svg"), f.name
+
+
+def test_deep_nesting_is_refused_not_a_crash() -> None:
+    body = b"<svg " + NS + b">" + b"<g>" * 1200 + b"</g>" * 1200 + b"</svg>"
+    with pytest.raises(ServiceError) as exc:
+        clean_image(_svg(body))
+    assert exc.value.code == "invalid_image"
+
+
+def test_css_escapes_in_attributes_are_refused() -> None:
+    body = b"<svg " + NS + b'><rect fill="\\75 rl(https://evil.example/x)"/></svg>'
+    with pytest.raises(ServiceError):
+        clean_image(_svg(body))

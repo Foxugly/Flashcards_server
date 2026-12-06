@@ -14,12 +14,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 
 from apps.cards import services
 from apps.cards.images import clean_image
-from apps.cards.models import Flashcard
+from apps.cards.models import Answer, Flashcard
 from apps.cards.services import CODE_RE, REFERENCE_MAX
 from apps.collections_app import services as collection_services
 from apps.collections_app.errors import ServiceError
@@ -43,6 +44,8 @@ class Report:
     created: list[str] = field(default_factory=list)
     updated: dict[str, list[str]] = field(default_factory=dict)
     images: list[str] = field(default_factory=list)
+    #: Files written to the media storage by this run (removed if it fails).
+    stored: list[str] = field(default_factory=list)
     skipped_archived: list[str] = field(default_factory=list)
     unchanged: int = 0
     categories_created: list[str] = field(default_factory=list)
@@ -126,14 +129,12 @@ def _illustration(deck: Path, card: dict[str, Any], where: str) -> Path:
         raise DeckError(f"{where}: no illustration.")
     root = deck.resolve()
     path = (deck / name).resolve()
-    if not path.is_relative_to(root):
-        raise DeckError(f"{where}: the illustration is outside the deck.")
-    if path.is_file():
-        return path
-    for ext in IMAGE_EXTENSIONS:
-        other = path.with_suffix(ext)
-        if other.is_file():
-            return other
+    for candidate in (path, *(path.with_suffix(e) for e in IMAGE_EXTENSIONS)):
+        real = candidate.resolve()
+        if real == root or not real.is_relative_to(root):
+            raise DeckError(f"{where}: the illustration is outside the deck.")
+        if real.is_file():
+            return real
     raise DeckError(f"{where}: illustration {name!r} not found.")
 
 
@@ -154,6 +155,11 @@ def import_deck(
                 raise _DryRun
     except _DryRun:
         pass
+    except BaseException:
+        # The rows rolled back; the files written meanwhile are referenced by nothing.
+        for name in report.stored:
+            default_storage.delete(name)
+        raise
     return report
 
 
@@ -266,23 +272,20 @@ def _diff(
     if card.reference != src.get("reference", ""):
         data["reference"] = src.get("reference", "")
     wanted = _texts(src)
-    current = {
-        f: card.safe_translation_getter(f, language_code=lang, any_language=False) or ""
-        for f in wanted
-    }
+    # The rows, not parler's shared cache (filled at save time: a rolled-back
+    # run could leave values the database never committed).
+    row = card.translations.filter(language_code=lang).values(*wanted).first() or {}
+    current = {f: row.get(f) or "" for f in wanted}
     changed = {f: v for f, v in wanted.items() if current[f] != v}
     if changed:
         data["translations"] = {lang: changed}
     answers = list(card.answers.order_by("sort_order", "pk"))
-    now = [
-        (
-            a.safe_translation_getter("text", language_code=lang, any_language=False)
-            or "",
-            a.is_correct,
-            a.sort_order,
-        )
-        for a in answers
-    ]
+    answer_texts = dict(
+        Answer._parler_meta.root_model.objects.filter(
+            master__in=answers, language_code=lang
+        ).values_list("master_id", "text")
+    )
+    now = [(answer_texts.get(a.pk) or "", a.is_correct, a.sort_order) for a in answers]
     target = _answers(src, lang, [a.pk for a in answers])
     goal = [
         (t["translations"][lang]["text"], t["is_correct"], t["sort_order"])
@@ -306,4 +309,6 @@ def _image(
         clean_image(upload)  # still checked, never stored
     else:
         services.set_image(card, actor, upload, source_sha256=digest)
+        card.refresh_from_db(fields=["image"])
+        report.stored.append(card.image.name)
     report.images.append(card.code)

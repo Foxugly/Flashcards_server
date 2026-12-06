@@ -238,3 +238,35 @@ def test_an_archived_card_is_skipped(env, tmp_path) -> None:
     rows = ChangeLog.objects.count()
     _run(_mini(tmp_path, sanction="Changée"))
     assert ChangeLog.objects.count() == rows
+
+
+def test_a_dry_run_does_not_hide_the_change_from_the_real_run(env, tmp_path) -> None:
+    """parler caches translations at save time, before commit: a rolled-back dry
+    run must not make the real run believe the card is already up to date."""
+    c, _ = env
+    _run(_mini(tmp_path))
+    changed = _mini(tmp_path, question="Nouvelle question", correct="A")
+    _run(changed, "--dry-run")
+    _run(changed)
+    card = Flashcard.objects.get(collection=c, code="T-01")
+    title = card.translations.get(language_code="fr").title
+    assert title == "Nouvelle question"
+    assert [a.is_correct for a in card.answers.order_by("sort_order")] == [True, False]
+
+
+def test_a_failed_run_leaves_no_image_file_behind(env, settings, tmp_path) -> None:
+    deck = _mini(tmp_path)
+    (deck / "illustrations" / "T-02.svg").write_bytes(b"<svg><script/></svg>")
+    with pytest.raises(CommandError):
+        _run(deck)
+    media = Path(settings.MEDIA_ROOT)
+    assert not [p for p in media.rglob("*") if p.is_file()]
+
+
+@pytest.mark.parametrize("name", [".", "illustrations/../../x.svg"])
+def test_the_illustration_fallback_stays_inside_the_deck(env, tmp_path, name) -> None:
+    deck = _mini(tmp_path, illustration=name)
+    (tmp_path / "deck.svg").write_bytes(SVG)  # beside the deck: must not be read
+    (tmp_path / "x.svg").write_bytes(SVG)
+    with pytest.raises(CommandError, match="illustration"):
+        _run(deck)

@@ -56,7 +56,7 @@ server {
 
     # Card images, served by nginx straight from disk (Django serves media only
     # in DEBUG). Names are random UUIDs, so a day of caching is safe. The images
-    # are re-encoded by Pillow on upload (JPEG/PNG/WebP only); the sandbox CSP and
+    # are re-encoded by Pillow on upload (JPEG/PNG/WebP) or allow-list re-serialised (SVG); the sandbox CSP and
     # nosniff still make sure nothing under /media/ can ever run as a page.
     location /media/ {
         alias /srv/flashcards/media/;
