@@ -22,7 +22,7 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
 - `apps/cards`: `Flashcard` (+ `explanation`), `Answer`, `codes.next_code` (row lock),
   `images.clean_image` (Pillow re-encode), `services.py` (every card write).
 - `apps/audit`: `ChangeLog` (append-only: model + queryset guard, PostgreSQL trigger refusing
-  UPDATE/DELETE/TRUNCATE), `ChangeRecorder`.
+  UPDATE/DELETE), `ChangeRecorder`.
 - `apps/api`: REST views under `/api/v1/collections/<slug>/…`, `{code, detail}` errors.
 
 ## Rules that are easy to break
