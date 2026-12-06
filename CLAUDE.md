@@ -1,0 +1,55 @@
+# CLAUDE.md
+
+Flashcards_server: Django/DRF API of **Flashcards** — multilingual (fr/nl/en) flashcard
+collections for the water-polo rules, edited by a per-collection owner and moderators, with a
+per-collection workflow and an append-only change log. SPA: `Foxugly/Flashcards_frontend`.
+Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/superpowers/specs/`.
+
+**Public repo:** never commit a secret, a `.env`, or real personal data.
+
+## Layout
+
+- `config/`: settings (`_env()` helpers, `STATE` DEV|PROD required), urls, health, sentry.
+- `apps/accounts`: email-only `User` (`email_confirmed`, `ui_language`), register / confirm /
+  resend / password reset (Django token generators, **no allauth** — `OPERATIONS.md §3.16`),
+  Graph mail backend, per-language mail templates (`<name>.<lang>.txt`, 1st line = subject).
+- `apps/api_auth`: JWT + refresh cookie + TOTP, ported from Fleet_server. TOTP is required for
+  the superadmin and every collection member (`policy.mfa_required`); tokens carry an `mfa`
+  claim, and collection routes refuse a member token without it (403 `mfa_required`).
+- `apps/collections_app`: `Collection`, `CollectionMember` (one owner), `Category`,
+  `CardStatus` + `StatusTransition` (workflow), `permissions.py` (single source of truth for
+  rights), `workflow.py`, `services.py` (owner writes).
+- `apps/cards`: `Flashcard` (+ `explanation`), `Answer`, `codes.next_code` (row lock),
+  `images.clean_image` (Pillow re-encode), `services.py` (every card write).
+- `apps/audit`: `ChangeLog` (append-only: model + queryset guard, PostgreSQL trigger refusing
+  UPDATE/DELETE/TRUNCATE), `ChangeRecorder`.
+- `apps/api`: REST views under `/api/v1/collections/<slug>/…`, `{code, detail}` errors.
+
+## Rules that are easy to break
+
+- **Every write goes through a service** (`apps/*/services.py`), which logs through one
+  `ChangeRecorder` flushed at the end of the same transaction. Views never save models.
+- Never add a nullable FK with `SET_NULL` on `ChangeLog`: the trigger forbids the UPDATE.
+- `Flashcard.status_allows_active` mirrors `status.allows_active` (DB CHECK `NOT active OR
+  status_allows_active`): services keep it in sync when a card moves or a status changes.
+- Status changes only via `transition_card` (defined transitions + role), never `update_card`.
+- Non-member → 404, member lacking the right → 403.
+
+## Commands (Windows)
+
+- Tests: `$env:STATE='DEV'; .venv/Scripts/python.exe -m pytest -q --basetemp=.pytest_tmp`
+  (PostgreSQL-only tests — trigger, code race — run in CI)
+- Lint: `.venv/Scripts/python.exe -m ruff check .` / `ruff format .`
+- Migrations check: `manage.py makemigrations --check --dry-run`
+- Schema: `manage.py spectacular --file openapi-schema.yaml --validate` (test + CI compare it)
+- Lock: `uv pip compile requirements.in --generate-hashes --universal --python-version 3.14 -o requirements.txt`
+- Install: `pip install --require-hashes --no-deps -r requirements.txt` then `pip install -r requirements-dev.txt`
+- First collection: `manage.py createsuperuser`, then
+  `manage.py create_collection --slug reglement-wp --prefix WP --owner <email> --name-fr "Règlement WP"`
+  (or `POST /api/v1/collections/` as superadmin).
+
+## Ops (plan 3, not deployed yet)
+
+Port 8015, Redis db 13, vhosts `flashcards-api` / `flashcards.foxugly.com`, own Unix user
+`flashcards` (Fleet model), SSM `/flashcards/prod`. No Celery: mails go out on a background
+thread (`FLASHCARDS_MAIL_ASYNC`).
