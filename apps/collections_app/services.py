@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -64,6 +65,17 @@ def update_collection(
             raise ServiceError("level_in_use", "Some cards use a higher level.")
         rec.field(c, "max_level", c.max_level, level, object_type="collection")
         c.max_level = level
+    rebuild = False
+    if "code_prefix" in data:
+        prefix = data["code_prefix"]
+        if not isinstance(prefix, str) or not re.fullmatch(r"[A-Z0-9]{1,10}", prefix):
+            raise ServiceError(
+                "invalid_code_prefix",
+                "A prefix has 1 to 10 uppercase letters or digits.",
+            )
+        if rec.field(c, "code_prefix", c.code_prefix, prefix, object_type="collection"):
+            c.code_prefix = prefix
+            rebuild = True
     if "code_digits" in data:
         digits = data["code_digits"]
         if (
@@ -74,9 +86,14 @@ def update_collection(
             raise ServiceError(
                 "invalid_code_digits", "code_digits must be between 1 and 6."
             )
-        rec.field(c, "code_digits", c.code_digits, digits, object_type="collection")
-        c.code_digits = digits
+        if rec.field(c, "code_digits", c.code_digits, digits, object_type="collection"):
+            c.code_digits = digits
+            rebuild = True
     c.save()
+    if rebuild:
+        from apps.cards.codes import rebuild_codes
+
+        rebuild_codes(c)
     if "translations" in data:
         check_languages([code for code in ("fr", "nl", "en")], data["translations"])
         write_texts(

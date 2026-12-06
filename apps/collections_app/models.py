@@ -52,8 +52,8 @@ class Collection(TranslatableModel):
     code_digits = models.PositiveSmallIntegerField(
         default=3, validators=[MinValueValidator(1), MaxValueValidator(6)]
     )
-    #: Next card number (`cards.codes.next_code`); codes are never reused.
-    next_number = models.PositiveIntegerField(default=1)
+    #: Last card number given (`cards.codes.assign_number`); never goes down.
+    last_number = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

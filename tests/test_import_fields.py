@@ -8,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.audit.models import ChangeLog
 from apps.cards import services
-from apps.cards.codes import next_code
+from apps.cards.codes import assign_number, format_code
 from apps.collections_app import services as coll_services
 from apps.collections_app.errors import ServiceError
 from tests.factories import client_for, make_collection, make_member
@@ -48,14 +48,12 @@ def test_reference_is_capped(env) -> None:
     assert exc.value.code == "invalid_reference"
 
 
-def test_code_digits_drive_the_next_code(env) -> None:
+def test_code_digits_drive_the_code(env) -> None:
     c, owner, _ = env
     c.code_digits = 2
     c.save()
-    assert next_code(c) == "WP-01"
-    c.next_number = 100
-    c.save()
-    assert next_code(c) == "WP-100"
+    assert format_code(c, assign_number(c)) == "WP-01"
+    assert format_code(c, 100) == "WP-100"
 
 
 def test_owner_sets_code_digits_in_the_options(env) -> None:
@@ -68,18 +66,6 @@ def test_owner_sets_code_digits_in_the_options(env) -> None:
     assert exc.value.code == "invalid_code_digits"
     resp = client_for(owner).get(f"/api/v1/collections/{c.slug}/")
     assert resp.json()["code_digits"] == 2
-
-
-def test_owner_may_choose_the_code_at_creation(env) -> None:
-    c, owner, moderator = env
-    card = services.create_card(c, owner, code="WP-07")
-    assert card.code == "WP-07"
-    with pytest.raises(ServiceError) as exc:
-        services.create_card(c, owner, code="WP-07")
-    assert exc.value.code == "code_taken"
-    with pytest.raises(ServiceError) as exc:
-        services.create_card(c, moderator, code="WP-08")
-    assert exc.value.code == "forbidden"
 
 
 def test_image_source_fingerprint_is_kept_and_cleared(env, settings, tmp_path) -> None:

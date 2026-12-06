@@ -279,21 +279,6 @@ def test_failed_update_logs_nothing_and_changes_nothing(env) -> None:
     assert card.level == 1 and ChangeLog.objects.count() == before
 
 
-def test_code_owner_only_and_unique(env) -> None:
-    c, owner, mod = env
-    card = _new(c, mod)
-    _new(c, mod)
-    assert (
-        _code(services.update_card, card, mod, data={"code": "WP-100"}) == "forbidden"
-    )
-    assert (
-        _code(services.update_card, card, owner, data={"code": "WP-002"})
-        == "code_taken"
-    )
-    services.update_card(card, owner, data={"code": "WP-100"})
-    assert ChangeLog.objects.filter(field="code").get().after == "WP-100"
-
-
 def test_archive_restore(env) -> None:
     c, owner, mod = env
     card = _new(c, mod)

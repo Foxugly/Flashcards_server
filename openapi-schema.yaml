@@ -1674,6 +1674,8 @@ components:
       properties:
         id:
           type: integer
+        number:
+          type: integer
         code:
           type: string
         category:
@@ -1755,6 +1757,7 @@ components:
       - image_url
       - languages_complete
       - level
+      - number
       - reference
       - status
       - title
@@ -1778,9 +1781,6 @@ components:
             $ref: '#/components/schemas/AnswerIn'
         active:
           type: boolean
-        code:
-          type: string
-          pattern: ^[A-Za-z0-9._-]{1,20}$
         reference:
           type: string
           maxLength: 100
@@ -1788,6 +1788,8 @@ components:
       type: object
       properties:
         id:
+          type: integer
+        number:
           type: integer
         code:
           type: string
@@ -1832,6 +1834,7 @@ components:
       - id
       - languages_complete
       - level
+      - number
       - status
       - title
       - updated_at
@@ -1967,6 +1970,8 @@ components:
           type: integer
         code_digits:
           type: integer
+        last_number:
+          type: integer
         name:
           type: object
           additionalProperties:
@@ -1990,6 +1995,7 @@ components:
       - code_prefix
       - description
       - languages
+      - last_number
       - max_level
       - name
       - pending_transfer
@@ -2286,9 +2292,6 @@ components:
             $ref: '#/components/schemas/AnswerIn'
         active:
           type: boolean
-        code:
-          type: string
-          pattern: ^[A-Za-z0-9._-]{1,20}$
         reference:
           type: string
           maxLength: 100
@@ -2314,6 +2317,9 @@ components:
           type: integer
         code_digits:
           type: integer
+        code_prefix:
+          type: string
+          maxLength: 10
         translations:
           type: object
           additionalProperties:

@@ -7,13 +7,14 @@ import threading
 import pytest
 from django.db import IntegrityError, connection, connections, transaction
 
-from apps.cards.codes import next_code
+from apps.cards.codes import assign_number, format_code, number_from_code
 from apps.cards.models import Answer, Flashcard
 from apps.collections_app.workflow import initial_status
 from tests.factories import make_collection
 
 
 def _card(c, code: str, **kw) -> Flashcard:
+    kw.setdefault("number", number_from_code(code))
     card = Flashcard(collection=c, code=code, status=initial_status(c), **kw)
     card.set_current_language("fr")
     card.title = f"Titre {code}"
@@ -22,11 +23,12 @@ def _card(c, code: str, **kw) -> Flashcard:
 
 
 @pytest.mark.django_db
-def test_codes_sequence() -> None:
+def test_numbers_sequence() -> None:
     c = make_collection()
-    assert [next_code(c), next_code(c)] == ["WP-001", "WP-002"]
+    numbers = [assign_number(c), assign_number(c)]
+    assert [format_code(c, n) for n in numbers] == ["WP-001", "WP-002"]
     c.refresh_from_db()
-    assert c.next_number == 3
+    assert c.last_number == 2
 
 
 @pytest.mark.django_db
@@ -82,13 +84,13 @@ def test_image_path_never_reuses_a_name() -> None:
     connection.vendor != "postgresql", reason="row lock needs PostgreSQL"
 )
 @pytest.mark.django_db(transaction=True)
-def test_next_code_is_serialised() -> None:
+def test_assign_number_is_serialised() -> None:
     c = make_collection()
-    codes: list[str] = []
+    codes: list[int] = []
 
     def worker() -> None:
         try:
-            codes.append(next_code(c))
+            codes.append(assign_number(c))
         finally:
             connections.close_all()
 
@@ -97,4 +99,4 @@ def test_next_code_is_serialised() -> None:
         t.start()
     for t in threads:
         t.join()
-    assert sorted(codes) == ["WP-001", "WP-002", "WP-003", "WP-004"]
+    assert sorted(codes) == [1, 2, 3, 4]

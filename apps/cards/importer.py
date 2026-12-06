@@ -19,9 +19,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 
 from apps.cards import services
+from apps.cards.codes import number_from_code
 from apps.cards.images import clean_image
 from apps.cards.models import Answer, Flashcard
-from apps.cards.services import CODE_RE, REFERENCE_MAX
+from apps.cards.services import REFERENCE_MAX
 from apps.collections_app import services as collection_services
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Category, Collection
@@ -75,16 +76,23 @@ def load_deck(
     if doc.get("count") is not None and doc["count"] != len(cards):
         raise DeckError(f"count says {doc['count']} but there are {len(cards)} cards.")
     categories = doc.get("categories") or []
-    seen: set[str] = set()
+    seen: set[int | None] = set()
     images: dict[str, Path] = {}
     for card in cards:
         code = card.get("id")
         where = f"card {code!r}"
-        if not isinstance(code, str) or not CODE_RE.fullmatch(code):
-            raise DeckError(f"{where}: invalid id.")
-        if code in seen:
+        prefix, _, _ = str(code).rpartition("-")
+        if (
+            not isinstance(code, str)
+            or prefix != collection.code_prefix
+            or not number_from_code(code)
+        ):
+            raise DeckError(
+                f"{where}: invalid id (expected {collection.code_prefix}-<number>)."
+            )
+        if number_from_code(code) in seen:
             raise DeckError(f"{where}: duplicate id.")
-        seen.add(code)
+        seen.add(number_from_code(code))
         if card.get("category") not in categories:
             raise DeckError(f"{where}: unknown category {card.get('category')!r}.")
         level = card.get("level")
@@ -184,7 +192,10 @@ def _apply(
     for src in doc["cards"]:
         code = src["id"]
         try:
-            card = Flashcard.objects.filter(collection=collection, code=code).first()
+            number = number_from_code(code)
+            card = Flashcard.objects.filter(
+                collection=collection, number=number
+            ).first()
             if card is not None and card.archived_at is not None:
                 report.skipped_archived.append(code)
                 continue
@@ -192,7 +203,7 @@ def _apply(
                 card = services.create_card(
                     collection,
                     actor,
-                    code=code,
+                    number=number,
                     category_id=categories[src["category"]],
                     level=src["level"],
                     reference=src.get("reference", ""),

@@ -19,27 +19,6 @@ def env(db):
     return c, make_member(c, "o@x.be", "owner"), make_member(c, "m@x.be")
 
 
-def test_c1_create_skips_a_code_taken_by_a_rename(env) -> None:
-    c, owner, mod = env
-    card = services.create_card(c, mod, translations={"fr": {"title": "a"}})
-    services.update_card(card, owner, data={"code": "WP-002"})
-    nxt = services.create_card(c, mod, translations={"fr": {"title": "b"}})
-    assert nxt.code == "WP-003"
-    assert (
-        services.create_card(c, mod, translations={"fr": {"title": "c"}}).code
-        == "WP-004"
-    )
-
-
-@pytest.mark.parametrize("code", ["a/b", "a b", "", "x" * 21, "é"])
-def test_i2_card_code_must_be_url_safe(env, code) -> None:
-    c, owner, mod = env
-    card = services.create_card(c, mod, translations={"fr": {"title": "a"}})
-    with pytest.raises(ServiceError) as exc:
-        services.update_card(card, owner, data={"code": code})
-    assert exc.value.code == "invalid_code"
-
-
 def test_i3_refused_status_patch_changes_nothing(env) -> None:
     c, owner, _ = env
     before = ChangeLog.objects.count()
