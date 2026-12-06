@@ -1,0 +1,444 @@
+"""Every write on cards (spec §4-5, §4bis).
+
+Each public function runs in one transaction and records its change-log rows
+with one `ChangeRecorder`, flushed last: a refused write raises
+`ServiceError`, rolls back, and leaves no log row behind.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.audit.recorder import ChangeRecorder
+from apps.cards.codes import next_code
+from apps.cards.images import clean_image
+from apps.cards.models import Answer, Flashcard
+from apps.collections_app.errors import ServiceError, forbidden
+from apps.collections_app.models import (
+    CardStatus,
+    Category,
+    Collection,
+    StatusTransition,
+)
+from apps.collections_app.permissions import can_edit, is_owner
+from apps.collections_app.texts import check_languages, texts, write_texts
+from apps.collections_app.workflow import can_take, initial_status
+
+__all__ = [
+    "ServiceError",
+    "archive_card",
+    "clear_image",
+    "create_card",
+    "restore_card",
+    "set_image",
+    "transition_card",
+    "update_card",
+]
+
+CARD_TEXT_FIELDS = ("title", "content", "explanation")
+#: Card codes appear in URLs: keep them path-safe.
+CODE_RE = re.compile(r"[A-Za-z0-9._-]{1,20}")
+
+
+# --- helpers -----------------------------------------------------------------
+
+
+def _require_editor(actor: Any, collection: Collection) -> None:
+    if not can_edit(actor, collection):
+        raise forbidden()
+
+
+def _check_languages(collection: Collection, translations: dict[str, Any]) -> None:
+    check_languages(collection.languages, translations)
+
+
+def _check_level(collection: Collection, level: Any) -> int:
+    if (
+        not isinstance(level, int)
+        or isinstance(level, bool)
+        or not (1 <= level <= collection.max_level)
+    ):
+        raise ServiceError(
+            "level_out_of_range",
+            f"The level must be between 1 and {collection.max_level}.",
+        )
+    return level
+
+
+def _category(collection: Collection, category_id: Any) -> Category | None:
+    if category_id is None:
+        return None
+    category = Category.objects.filter(pk=category_id, collection=collection).first()
+    if category is None:
+        raise ServiceError(
+            "category_not_in_collection",
+            "This category does not belong to the collection.",
+        )
+    return category
+
+
+def _write_texts(
+    obj: Any,
+    fields: tuple[str, ...],
+    translations: dict[str, Any],
+    rec: ChangeRecorder | None,
+    *,
+    object_type: str,
+    card: Flashcard,
+) -> None:
+    write_texts(obj, fields, translations, rec, object_type=object_type, flashcard=card)
+
+
+def _answer_snapshot(answer: Answer) -> dict[str, Any]:
+    return {
+        "is_correct": answer.is_correct,
+        "sort_order": answer.sort_order,
+        "text": {lang: v["text"] for lang, v in texts(answer, ("text",)).items()},
+    }
+
+
+def _card_snapshot(card: Flashcard) -> dict[str, Any]:
+    return {
+        "code": card.code,
+        "category": card.category_id,
+        "level": card.level,
+        "status": card.status.key,
+        "active": card.active,
+        "translations": texts(card, CARD_TEXT_FIELDS),
+        "answers": [_answer_snapshot(a) for a in card.answers.all()],
+    }
+
+
+def _create_answers(
+    card: Flashcard, answers: list[dict[str, Any]], rec: ChangeRecorder | None
+) -> None:
+    for item in answers:
+        _check_languages(card.collection, item.get("translations") or {})
+        answer = Answer.objects.create(
+            flashcard=card,
+            is_correct=bool(item.get("is_correct")),
+            sort_order=int(item.get("sort_order") or 0),
+        )
+        _write_texts(
+            answer,
+            ("text",),
+            item.get("translations") or {},
+            None,
+            object_type="answer",
+            card=card,
+        )
+        if rec is not None:
+            rec.created(
+                answer, _answer_snapshot(answer), object_type="answer", flashcard=card
+            )
+
+
+def _sync_answers(
+    card: Flashcard, answers: list[dict[str, Any]], rec: ChangeRecorder
+) -> None:
+    """Full list: items with `id` update, without create; missing ids delete."""
+    existing = {a.pk: a for a in card.answers.all()}
+    kept: set[int] = set()
+    new_items = []
+    for item in answers:
+        answer_id = item.get("id")
+        if answer_id is None:
+            new_items.append(item)
+            continue
+        answer = existing.get(answer_id)
+        if answer is None:
+            raise ServiceError(
+                "answer_not_found", f"Answer {answer_id} is not on this card."
+            )
+        kept.add(answer_id)
+        _check_languages(card.collection, item.get("translations") or {})
+        for name in ("is_correct", "sort_order"):
+            if name in item:
+                value = (
+                    bool(item[name]) if name == "is_correct" else int(item[name] or 0)
+                )
+                rec.field(
+                    answer,
+                    name,
+                    getattr(answer, name),
+                    value,
+                    object_type="answer",
+                    flashcard=card,
+                )
+                setattr(answer, name, value)
+        answer.save()
+        _write_texts(
+            answer,
+            ("text",),
+            item.get("translations") or {},
+            rec,
+            object_type="answer",
+            card=card,
+        )
+    for answer_id, answer in existing.items():
+        if answer_id not in kept:
+            rec.action(
+                answer,
+                "delete",
+                object_type="answer",
+                flashcard=card,
+                before=_answer_snapshot(answer),
+            )
+            answer.delete()
+    _create_answers(card, new_items, rec)
+
+
+def _check_publishable(card: Flashcard) -> None:
+    if card.status.allows_active and not card.answers.filter(is_correct=True).exists():
+        raise ServiceError(
+            "status_needs_correct_answer",
+            "A card in this status needs at least one correct answer.",
+        )
+
+
+def _locked(card: Flashcard) -> Flashcard:
+    fresh = (
+        Flashcard.objects.select_for_update()
+        .select_related("collection", "status")
+        .get(pk=card.pk)
+    )
+    if fresh.archived_at is not None:
+        raise ServiceError("card_archived", "This card is archived.")
+    return fresh
+
+
+def _refresh_into(card: Flashcard, fresh: Flashcard) -> Flashcard:
+    card.refresh_from_db()
+    return card
+
+
+# --- public API --------------------------------------------------------------
+
+
+@transaction.atomic
+def create_card(
+    collection: Collection,
+    actor: Any,
+    *,
+    category_id: Any = None,
+    level: int = 1,
+    translations: dict[str, Any] | None = None,
+    answers: list[dict[str, Any]] | None = None,
+) -> Flashcard:
+    _require_editor(actor, collection)
+    translations = translations or {}
+    _check_languages(collection, translations)
+    card = Flashcard(
+        collection=collection,
+        code=next_code(collection),
+        category=_category(collection, category_id),
+        level=_check_level(collection, level),
+        status=initial_status(collection),
+        created_by=actor,
+        updated_by=actor,
+    )
+    card.save()
+    _write_texts(
+        card, CARD_TEXT_FIELDS, translations, None, object_type="flashcard", card=card
+    )
+    _create_answers(card, answers or [], None)
+    _check_publishable(card)
+    rec = ChangeRecorder(actor, collection)
+    rec.created(card, _card_snapshot(card), object_type="flashcard", flashcard=card)
+    rec.flush()
+    return card
+
+
+@transaction.atomic
+def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashcard:
+    collection = card.collection
+    _require_editor(actor, collection)
+    fresh = _locked(card)
+    rec = ChangeRecorder(actor, collection)
+    if "code" in data:
+        if not is_owner(actor, collection):
+            raise forbidden("Only the owner can change a card code.")
+        code = str(data["code"]).strip()
+        if not CODE_RE.fullmatch(code):
+            raise ServiceError(
+                "invalid_code", "A code has 1 to 20 letters, digits, '.', '_' or '-'."
+            )
+        if (
+            Flashcard.objects.filter(collection=collection, code=code)
+            .exclude(pk=fresh.pk)
+            .exists()
+        ):
+            raise ServiceError("code_taken", f"The code {code} is already used.")
+        rec.field(
+            fresh, "code", fresh.code, code, object_type="flashcard", flashcard=fresh
+        )
+        fresh.code = code
+    if "category_id" in data:
+        category = _category(collection, data["category_id"])
+        rec.field(
+            fresh,
+            "category",
+            fresh.category_id,
+            getattr(category, "pk", None),
+            object_type="flashcard",
+            flashcard=fresh,
+        )
+        fresh.category = category
+    if "level" in data:
+        level = _check_level(collection, data["level"])
+        rec.field(
+            fresh, "level", fresh.level, level, object_type="flashcard", flashcard=fresh
+        )
+        fresh.level = level
+    if "translations" in data:
+        _check_languages(collection, data["translations"] or {})
+        _write_texts(
+            fresh,
+            CARD_TEXT_FIELDS,
+            data["translations"] or {},
+            rec,
+            object_type="flashcard",
+            card=fresh,
+        )
+    if "answers" in data:
+        _sync_answers(fresh, data["answers"] or [], rec)
+    if "active" in data:
+        active = bool(data["active"])
+        if active and not fresh.status_allows_active:
+            raise ServiceError(
+                "card_not_publishable", "This card's status does not allow activation."
+            )
+        rec.field(
+            fresh,
+            "active",
+            fresh.active,
+            active,
+            object_type="flashcard",
+            flashcard=fresh,
+        )
+        fresh.active = active
+    # Only when answers or activation change: a status made publishable later
+    # must not freeze the edits of its cards that have no correct answer yet.
+    if "answers" in data or data.get("active"):
+        _check_publishable(fresh)
+    fresh.updated_by = actor
+    fresh.save()
+    rec.flush()
+    return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def transition_card(card: Flashcard, actor: Any, to_key: str) -> Flashcard:
+    collection = card.collection
+    _require_editor(actor, collection)
+    fresh = _locked(card)
+    transition = (
+        StatusTransition.objects.filter(
+            collection=collection, from_status_id=fresh.status_id, to_status__key=to_key
+        )
+        .select_related("to_status", "collection")
+        .first()
+    )
+    if transition is None or not can_take(actor, transition):
+        raise ServiceError(
+            "transition_not_allowed", "You cannot move this card to that status.", 403
+        )
+    target: CardStatus = transition.to_status
+    rec = ChangeRecorder(actor, collection)
+    rec.field(
+        fresh,
+        "status",
+        fresh.status.key,
+        target.key,
+        object_type="flashcard",
+        flashcard=fresh,
+    )
+    if fresh.active and not target.allows_active:
+        rec.field(
+            fresh, "active", True, False, object_type="flashcard", flashcard=fresh
+        )
+        fresh.active = False
+    fresh.status = target
+    fresh.status_allows_active = target.allows_active
+    _check_publishable(fresh)
+    fresh.updated_by = actor
+    fresh.save()
+    rec.flush()
+    return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def set_image(card: Flashcard, actor: Any, upload: Any) -> Flashcard:
+    _require_editor(actor, card.collection)
+    fresh = _locked(card)
+    content = clean_image(upload)
+    old = fresh.image.name or None
+    fresh.image.save(
+        content.name, content, save=False
+    )  # new unique name, old file kept
+    rec = ChangeRecorder(actor, card.collection)
+    rec.field(
+        fresh, "image", old, fresh.image.name, object_type="flashcard", flashcard=fresh
+    )
+    fresh.updated_by = actor
+    fresh.save()
+    rec.flush()
+    return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def clear_image(card: Flashcard, actor: Any) -> Flashcard:
+    _require_editor(actor, card.collection)
+    fresh = _locked(card)
+    rec = ChangeRecorder(actor, card.collection)
+    if rec.field(
+        fresh,
+        "image",
+        fresh.image.name or None,
+        None,
+        object_type="flashcard",
+        flashcard=fresh,
+    ):
+        fresh.image = None  # the file itself stays (history)
+        fresh.updated_by = actor
+        fresh.save()
+        rec.flush()
+    return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def archive_card(card: Flashcard, actor: Any) -> Flashcard:
+    _require_editor(actor, card.collection)
+    fresh = _locked(card)
+    rec = ChangeRecorder(actor, card.collection)
+    if fresh.active:
+        rec.field(
+            fresh, "active", True, False, object_type="flashcard", flashcard=fresh
+        )
+        fresh.active = False
+    rec.action(fresh, "archive", object_type="flashcard", flashcard=fresh)
+    fresh.archived_at = timezone.now()
+    fresh.updated_by = actor
+    fresh.save()
+    rec.flush()
+    return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def restore_card(card: Flashcard, actor: Any) -> Flashcard:
+    if not is_owner(actor, card.collection):
+        raise forbidden("Only the owner can restore a card.")
+    fresh = Flashcard.objects.select_for_update().get(pk=card.pk)
+    if fresh.archived_at is None:
+        return _refresh_into(card, fresh)
+    rec = ChangeRecorder(actor, card.collection)
+    rec.action(fresh, "restore", object_type="flashcard", flashcard=fresh)
+    fresh.archived_at = None
+    fresh.updated_by = actor
+    fresh.save()
+    rec.flush()
+    return _refresh_into(card, fresh)

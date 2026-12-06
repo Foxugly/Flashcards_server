@@ -1,0 +1,7 @@
+Flashcards : confirmez votre adresse e-mail
+Bonjour,
+
+Pour activer votre compte Flashcards, ouvrez ce lien :
+{{ link }}
+
+Si vous n'avez pas créé de compte, ignorez ce message.

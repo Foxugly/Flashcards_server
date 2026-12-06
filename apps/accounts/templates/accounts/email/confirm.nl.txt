@@ -1,0 +1,7 @@
+Flashcards: bevestig uw e-mailadres
+Hallo,
+
+Open deze link om uw Flashcards-account te activeren:
+{{ link }}
+
+Hebt u geen account aangemaakt, negeer dan dit bericht.

@@ -48,11 +48,15 @@ Renaud a validé A (« GO » après la proposition `Flashcards_server` + `Flashc
 |---|---|---|
 | **Superadmin** (Renaud) | tout | crée les collections et désigne leur owner ; voit tout |
 | **Owner** | sa collection | tout ce que fait un modérateur + gère modérateurs, catégories, langues, réglages de la collection |
-| **Modérateur** | **par collection** | crée / modifie / archive les cartes : textes, images, réponses, catégorie, niveau, **`validated` et `active`** ; lit le journal de la collection |
+| **Modérateur** | **par collection** | crée / modifie / archive les cartes : textes, images, réponses, catégorie, niveau, `active` ; fait passer les cartes d'un statut à l'autre **selon les transitions que le owner lui ouvre** ; lit le journal de la collection |
 | Joueur | — | phase ultérieure |
 
 - Les modérateurs sont nommés **par collection** (décision Renaud).
-- `validated` et `active` : modifiables par **owner et modérateurs** (décision Renaud).
+- **Workflow par collection** (décision Renaud, 2026-12-06) : le booléen `validated` est remplacé
+  par un **statut** choisi parmi ceux de la collection, et les passages d'un statut à l'autre
+  sont des **transitions définies par le owner**, chacune ouverte au owner seul ou au owner + aux
+  modérateurs (voir §4bis).
+- `active` : modifiable par owner et modérateurs, seulement dans un statut qui l'autorise.
 - Personne ne modifie ni n'efface le journal.
 
 ## 4. Modèle de données
@@ -72,14 +76,44 @@ une carte : c'est signalé, pas bloquant à l'édition.
     au règlement) ;
   - `category` (FK, même collection), `level` (1…`max_level`) ;
   - `image` facultative (une seule, commune à toutes les langues) ;
-  - `active` (défaut `false`), `validated` (défaut `false`) ; **`active` ⇒ `validated`**
-    (contrainte en base `CHECK (NOT active OR validated)` + refus explicite dans l'API) ;
+  - `status` (FK vers un statut de la même collection ; à la création : le statut initial) ;
+  - `active` (défaut `false`) ; **`active` ⇒ le statut autorise l'activation** — copie
+    `status_allows_active` tenue à jour par la couche service + contrainte en base
+    `CHECK (NOT active OR status_allows_active)` + refus explicite dans l'API ;
   - `archived_at` (archivage au lieu d'une suppression) ;
-  - traduits : `title`, `content` ;
+  - traduits : `title`, `content`, `explanation` (facultative : pourquoi la bonne réponse est
+    la bonne ; demandée par Renaud le 2026-12-06) ;
   - `created_at`, `updated_at`, `created_by`, `updated_by`.
 - **Answer** — `flashcard`, `is_correct`, `sort_order`, traduit : `text`. Une carte valide a
   **au moins une bonne réponse** ; plusieurs bonnes réponses sont permises.
 - **ChangeLog** (voir §5).
+
+## 4bis. Workflow (statuts et transitions, par collection)
+
+- **CardStatus** — `collection`, `key` (slug, unique dans la collection), `sort_order`, `color`
+  (`#RRGGBB`), `is_initial` (exactement un par collection), `allows_active` (une carte dans ce
+  statut peut être active ; elle doit alors avoir ≥ 1 bonne réponse), traduit : `name`.
+- **StatusTransition** — `collection`, `from_status`, `to_status` (distincts, même collection,
+  couple unique), `allowed_roles` (`owner` | `owner_moderator`), traduit : `label` (texte du
+  bouton, facultatif ; défaut = nom du statut cible).
+- **Défauts** à la création d'une collection : `draft` « Brouillon » (initial), `to_validate`
+  « À valider », `validated` « Validé » (`allows_active`) ; transitions draft → to_validate,
+  to_validate → validated, to_validate → draft, validated → draft, toutes `owner_moderator`.
+- Règles :
+  - une carte ne change de statut **que par une transition existante** que l'utilisateur a le
+    droit de faire (le superadmin compte comme owner) ; sinon 403 `transition_not_allowed` ;
+  - entrer dans un statut `allows_active` exige ≥ 1 bonne réponse
+    (`status_needs_correct_answer`) ;
+  - quitter un statut `allows_active` **désactive** une carte active (2 lignes de journal) ;
+  - activer une carte hors d'un statut `allows_active` → 400 `card_not_publishable` ;
+  - retirer la dernière bonne réponse d'une carte dans un statut `allows_active` → 400
+    `status_needs_correct_answer` ;
+  - le owner gère statuts et transitions (créer, renommer, réordonner, supprimer) ; supprimer un
+    statut utilisé par des cartes ou le statut initial → 400 ; passer `allows_active` à `false`
+    désactive les cartes actives de ce statut (journalisé) ;
+  - chaque changement de statut, de statut/transition de la collection est journalisé.
+- L'API renvoie avec chaque carte les **transitions disponibles pour l'utilisateur** (l'interface
+  n'affiche que ces boutons).
 
 ## 5. Journal des modifications
 
@@ -168,10 +202,9 @@ Standard flotte `OPERATIONS.md §3.16` (**pas d'allauth** — décision Renaud, 
 2. **Niveau 1…3** par défaut, borne réglable par collection.
 3. **Une seule image par carte**, commune à toutes les langues.
 4. **Archivage** au lieu de suppression des cartes (restaurable par le owner).
-5. Règles des drapeaux : `validated` exige au moins une bonne réponse ; **`active` exige
-   `validated`** (décision Renaud). Dévalider une carte active la **désactive automatiquement**
-   (deux lignes de journal), et une carte ne peut pas être activée si elle n'est pas validée
-   (refus explicite). Modifier une carte validée **ne** remet **pas** `validated` à `false`.
+5. Règles du workflow (§4bis) : statuts par défaut Brouillon / À valider / Validé ; seul
+   « Validé » autorise l'activation ; quitter un statut qui l'autorise **désactive** la carte ;
+   modifier le contenu d'une carte **ne** change **pas** son statut.
 6. TOTP obligatoire pour owner/modérateurs ; inscription ouverte avec e-mail vérifié.
 7. Utilisateur Unix dédié `flashcards` (modèle Fleet).
 8. Interface trilingue FR/NL/EN (décision Renaud) ; pas de catalogues it/es tant que l'app

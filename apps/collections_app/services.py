@@ -1,0 +1,505 @@
+"""Owner-side writes (spec §3-5, §4bis), each logged in the same transaction."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.utils.text import slugify
+
+from apps.api_auth.sessions import revoke_refresh_tokens
+from apps.audit.recorder import ChangeRecorder
+from apps.collections_app.errors import ServiceError, forbidden
+from apps.collections_app.models import (
+    CardStatus,
+    Category,
+    Collection,
+    CollectionMember,
+    StatusTransition,
+    validate_languages,
+)
+from apps.collections_app.permissions import is_owner
+from apps.collections_app.texts import check_languages, write_texts
+
+
+def _require_owner(actor: Any, collection: Collection) -> None:
+    if not is_owner(actor, collection):
+        raise forbidden("Only the collection owner can do this.")
+
+
+# --- collection --------------------------------------------------------------
+
+
+@transaction.atomic
+def update_collection(
+    collection: Collection, actor: Any, *, data: dict[str, Any]
+) -> Collection:
+    _require_owner(actor, collection)
+    c = Collection.objects.select_for_update().get(pk=collection.pk)
+    rec = ChangeRecorder(actor, c)
+    if "languages" in data:
+        try:
+            validate_languages(data["languages"])
+        except ValidationError as exc:
+            raise ServiceError("invalid_languages", " ".join(exc.messages)) from exc
+        # Removing a language keeps its texts: they come back if it is re-added.
+        rec.field(
+            c, "languages", c.languages, data["languages"], object_type="collection"
+        )
+        c.languages = list(data["languages"])
+    if "max_level" in data:
+        level = data["max_level"]
+        if (
+            not isinstance(level, int)
+            or isinstance(level, bool)
+            or not 1 <= level <= 10
+        ):
+            raise ServiceError(
+                "level_out_of_range", "max_level must be between 1 and 10."
+            )
+        if c.cards.filter(level__gt=level).exists():
+            raise ServiceError("level_in_use", "Some cards use a higher level.")
+        rec.field(c, "max_level", c.max_level, level, object_type="collection")
+        c.max_level = level
+    c.save()
+    if "translations" in data:
+        check_languages([code for code in ("fr", "nl", "en")], data["translations"])
+        write_texts(
+            c,
+            ("name", "description"),
+            data["translations"],
+            rec,
+            object_type="collection",
+        )
+    rec.flush()
+    collection.refresh_from_db()
+    return collection
+
+
+# --- members -----------------------------------------------------------------
+
+
+@transaction.atomic
+def add_member(
+    collection: Collection,
+    actor: Any,
+    email: str,
+    role: str = CollectionMember.MODERATOR,
+) -> CollectionMember:
+    _require_owner(actor, collection)
+    if role != CollectionMember.MODERATOR:
+        raise ServiceError("invalid_role", "Members are added as moderators.")
+    user = (
+        get_user_model()
+        .objects.filter(
+            email=str(email).strip().lower(), email_confirmed=True, is_active=True
+        )
+        .first()
+    )
+    if user is None:
+        raise ServiceError("user_not_found", "No confirmed account with this email.")
+    if collection.members.filter(user=user).exists():
+        raise ServiceError("already_member", "This person is already a member.")
+    member = CollectionMember.objects.create(
+        collection=collection, user=user, role=role
+    )
+    # Their current sessions skipped the second factor (they were a plain
+    # account): sign them out so the next login goes through TOTP.
+    revoke_refresh_tokens(user.pk)
+    rec = ChangeRecorder(actor, collection)
+    rec.created(member, {"user": user.email, "role": role}, object_type="member")
+    rec.flush()
+    return member
+
+
+@transaction.atomic
+def remove_member(collection: Collection, actor: Any, member_id: int) -> None:
+    _require_owner(actor, collection)
+    member = collection.members.select_related("user").filter(pk=member_id).first()
+    if member is None:
+        raise ServiceError("member_not_found", "No such member.", 404)
+    if member.role == CollectionMember.OWNER:
+        raise ServiceError("cannot_remove_owner", "The owner cannot be removed.")
+    rec = ChangeRecorder(actor, collection)
+    rec.action(
+        member,
+        "delete",
+        object_type="member",
+        before={"user": member.user.email, "role": member.role},
+    )
+    member.delete()
+    rec.flush()
+
+
+# --- categories --------------------------------------------------------------
+
+
+@transaction.atomic
+def create_category(
+    collection: Collection,
+    actor: Any,
+    *,
+    translations: dict[str, Any],
+    sort_order: int = 0,
+) -> Category:
+    _require_owner(actor, collection)
+    check_languages(collection.languages, translations)
+    category = Category.objects.create(
+        collection=collection, sort_order=int(sort_order)
+    )
+    write_texts(category, ("name",), translations, None, object_type="category")
+    rec = ChangeRecorder(actor, collection)
+    rec.created(
+        category,
+        {"sort_order": category.sort_order, "translations": translations},
+        object_type="category",
+    )
+    rec.flush()
+    return category
+
+
+@transaction.atomic
+def update_category(
+    category: Category, actor: Any, *, data: dict[str, Any]
+) -> Category:
+    collection = category.collection
+    _require_owner(actor, collection)
+    rec = ChangeRecorder(actor, collection)
+    if "sort_order" in data:
+        rec.field(
+            category,
+            "sort_order",
+            category.sort_order,
+            int(data["sort_order"]),
+            object_type="category",
+        )
+        category.sort_order = int(data["sort_order"])
+        category.save()
+    if "translations" in data:
+        check_languages(collection.languages, data["translations"])
+        write_texts(
+            category, ("name",), data["translations"], rec, object_type="category"
+        )
+    rec.flush()
+    return category
+
+
+@transaction.atomic
+def delete_category(category: Category, actor: Any) -> None:
+    collection = category.collection
+    _require_owner(actor, collection)
+    if category.cards.exists():
+        raise ServiceError("category_in_use", "Cards still use this category.")
+    rec = ChangeRecorder(actor, collection)
+    rec.action(
+        category,
+        "delete",
+        object_type="category",
+        before={"sort_order": category.sort_order},
+    )
+    category.delete()
+    rec.flush()
+
+
+# --- workflow ----------------------------------------------------------------
+
+
+def _status(collection: Collection, key: str) -> CardStatus:
+    status = collection.statuses.filter(key=key).first()
+    if status is None:
+        raise ServiceError("status_not_found", f"No status {key!r}.", 404)
+    return status
+
+
+def _status_snapshot(status: CardStatus) -> dict[str, Any]:
+    return {
+        "key": status.key,
+        "sort_order": status.sort_order,
+        "color": status.color,
+        "is_initial": status.is_initial,
+        "allows_active": status.allows_active,
+    }
+
+
+@transaction.atomic
+def create_status(
+    collection: Collection,
+    actor: Any,
+    *,
+    key: str,
+    translations: dict[str, Any],
+    sort_order: int = 0,
+    color: str = "#64748B",
+    allows_active: bool = False,
+) -> CardStatus:
+    _require_owner(actor, collection)
+    key = slugify(key).replace("-", "_")
+    if not key:
+        raise ServiceError("invalid_key", "A status needs a key.")
+    if collection.statuses.filter(key=key).exists():
+        raise ServiceError("status_key_taken", f"The status {key!r} exists already.")
+    check_languages(collection.languages, translations)
+    status = CardStatus(
+        collection=collection,
+        key=key,
+        sort_order=int(sort_order),
+        color=color,
+        allows_active=bool(allows_active),
+    )
+    try:
+        status.full_clean(exclude=["collection"])
+    except ValidationError as exc:
+        raise ServiceError("invalid_status", " ".join(exc.messages)) from exc
+    status.save()
+    write_texts(status, ("name",), translations, None, object_type="status")
+    rec = ChangeRecorder(actor, collection)
+    rec.created(
+        status,
+        {**_status_snapshot(status), "translations": translations},
+        object_type="status",
+    )
+    rec.flush()
+    return status
+
+
+@transaction.atomic
+def update_status(
+    status: CardStatus, actor: Any, *, data: dict[str, Any]
+) -> CardStatus:
+    collection = status.collection
+    _require_owner(actor, collection)
+    rec = ChangeRecorder(actor, collection)
+    for name in ("sort_order", "color", "allows_active"):
+        if name in data:
+            value = data[name]
+            value = (
+                int(value)
+                if name == "sort_order"
+                else bool(value)
+                if name == "allows_active"
+                else str(value)
+            )
+            rec.field(status, name, getattr(status, name), value, object_type="status")
+            setattr(status, name, value)
+    try:
+        status.full_clean(
+            exclude=["collection"], validate_unique=False, validate_constraints=False
+        )
+    except ValidationError as exc:
+        raise ServiceError("invalid_status", " ".join(exc.messages)) from exc
+    status.save()
+    if "allows_active" in data:
+        _sync_cards_with_status(status, actor, rec)
+    if "translations" in data:
+        check_languages(collection.languages, data["translations"])
+        write_texts(status, ("name",), data["translations"], rec, object_type="status")
+    rec.flush()
+    return status
+
+
+def _sync_cards_with_status(
+    status: CardStatus, actor: Any, rec: ChangeRecorder
+) -> None:
+    from apps.cards.models import Flashcard
+
+    if not status.allows_active:
+        for card in Flashcard.objects.select_for_update().filter(
+            status=status, active=True
+        ):
+            rec.field(
+                card, "active", True, False, object_type="flashcard", flashcard=card
+            )
+        Flashcard.objects.filter(status=status, active=True).update(
+            active=False, updated_by=actor
+        )
+    Flashcard.objects.filter(status=status).update(
+        status_allows_active=status.allows_active
+    )
+
+
+@transaction.atomic
+def set_initial_status(collection: Collection, actor: Any, key: str) -> CardStatus:
+    _require_owner(actor, collection)
+    target = _status(collection, key)
+    current = collection.statuses.filter(is_initial=True).first()
+    if current is not None and current.pk == target.pk:
+        return target
+    rec = ChangeRecorder(actor, collection)
+    if current is not None:
+        current.is_initial = False
+        current.save(update_fields=["is_initial"])
+        rec.field(current, "is_initial", True, False, object_type="status")
+    target.is_initial = True
+    target.save(update_fields=["is_initial"])
+    rec.field(target, "is_initial", False, True, object_type="status")
+    rec.flush()
+    return target
+
+
+@transaction.atomic
+def delete_status(status: CardStatus, actor: Any) -> None:
+    collection = status.collection
+    _require_owner(actor, collection)
+    if status.is_initial or status.cards.exists():
+        raise ServiceError(
+            "status_in_use_or_initial",
+            "The initial status, or a status still used by cards, cannot be deleted.",
+        )
+    rec = ChangeRecorder(actor, collection)
+    rec.action(status, "delete", object_type="status", before=_status_snapshot(status))
+    status.delete()  # its transitions go with it (CASCADE)
+    rec.flush()
+
+
+def _transition_snapshot(t: StatusTransition) -> dict[str, Any]:
+    return {
+        "from": t.from_status.key,
+        "to": t.to_status.key,
+        "allowed_roles": t.allowed_roles,
+    }
+
+
+def _check_roles(value: Any) -> str:
+    if value not in (StatusTransition.OWNER, StatusTransition.OWNER_MODERATOR):
+        raise ServiceError(
+            "invalid_roles", "allowed_roles is 'owner' or 'owner_moderator'."
+        )
+    return str(value)
+
+
+@transaction.atomic
+def create_transition(
+    collection: Collection,
+    actor: Any,
+    *,
+    from_key: str,
+    to_key: str,
+    allowed_roles: str = StatusTransition.OWNER_MODERATOR,
+    translations: dict[str, Any] | None = None,
+) -> StatusTransition:
+    _require_owner(actor, collection)
+    source, target = _status(collection, from_key), _status(collection, to_key)
+    if source.pk == target.pk:
+        raise ServiceError(
+            "invalid_transition", "A transition joins two different statuses."
+        )
+    if StatusTransition.objects.filter(from_status=source, to_status=target).exists():
+        raise ServiceError("transition_exists", "This transition exists already.")
+    translations = translations or {}
+    check_languages(collection.languages, translations)
+    try:
+        t = StatusTransition.objects.create(
+            collection=collection,
+            from_status=source,
+            to_status=target,
+            allowed_roles=_check_roles(allowed_roles),
+        )
+    except IntegrityError as exc:  # concurrent duplicate
+        raise ServiceError(
+            "transition_exists", "This transition exists already."
+        ) from exc
+    write_texts(t, ("label",), translations, None, object_type="status")
+    rec = ChangeRecorder(actor, collection)
+    rec.created(
+        t,
+        {**_transition_snapshot(t), "translations": translations},
+        object_type="status",
+    )
+    rec.flush()
+    return t
+
+
+@transaction.atomic
+def update_transition(
+    t: StatusTransition, actor: Any, *, data: dict[str, Any]
+) -> StatusTransition:
+    collection = t.collection
+    _require_owner(actor, collection)
+    rec = ChangeRecorder(actor, collection)
+    if "allowed_roles" in data:
+        roles = _check_roles(data["allowed_roles"])
+        rec.field(t, "allowed_roles", t.allowed_roles, roles, object_type="status")
+        t.allowed_roles = roles
+        t.save()
+    if "translations" in data:
+        check_languages(collection.languages, data["translations"])
+        write_texts(t, ("label",), data["translations"], rec, object_type="status")
+    rec.flush()
+    return t
+
+
+@transaction.atomic
+def delete_transition(t: StatusTransition, actor: Any) -> None:
+    collection = t.collection
+    _require_owner(actor, collection)
+    rec = ChangeRecorder(actor, collection)
+    rec.action(t, "delete", object_type="status", before=_transition_snapshot(t))
+    t.delete()
+    rec.flush()
+
+
+@transaction.atomic
+def create_collection(
+    actor: Any,
+    *,
+    slug: str,
+    code_prefix: str,
+    owner_email: str,
+    translations: dict[str, Any],
+    languages: list[str] | None = None,
+    max_level: int = 3,
+) -> Collection:
+    """Superadmin only: a new collection, its owner and the default workflow."""
+    from apps.collections_app.workflow import install_default_workflow
+
+    if not getattr(actor, "is_superuser", False):
+        raise forbidden("Only the superadmin creates collections.")
+    if Collection.objects.filter(slug=slug).exists():
+        raise ServiceError("slug_taken", f"The slug {slug!r} is already used.")
+    owner = (
+        get_user_model()
+        .objects.filter(
+            email=str(owner_email).strip().lower(), email_confirmed=True, is_active=True
+        )
+        .first()
+    )
+    if owner is None:
+        raise ServiceError("user_not_found", "No confirmed account with this email.")
+    collection = Collection(slug=slug, code_prefix=code_prefix, max_level=max_level)
+    if languages is not None:
+        collection.languages = list(languages)
+    check_languages(["fr", "nl", "en"], translations)
+    if not any((v or {}).get("name") for v in translations.values()):
+        raise ServiceError("name_required", "A collection needs a name.")
+    try:
+        collection.full_clean()
+    except ValidationError as exc:
+        raise ServiceError("invalid_collection", " ".join(exc.messages)) from exc
+    collection.save()
+    write_texts(
+        collection,
+        ("name", "description"),
+        translations,
+        None,
+        object_type="collection",
+    )
+    CollectionMember.objects.create(
+        collection=collection, user=owner, role=CollectionMember.OWNER
+    )
+    revoke_refresh_tokens(owner.pk)
+    install_default_workflow(collection)
+    rec = ChangeRecorder(actor, collection)
+    rec.created(
+        collection,
+        {
+            "slug": slug,
+            "code_prefix": code_prefix,
+            "languages": collection.languages,
+            "owner": owner.email,
+        },
+        object_type="collection",
+    )
+    rec.flush()
+    return collection
