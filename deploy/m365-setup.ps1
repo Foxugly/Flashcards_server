@@ -120,9 +120,10 @@ $existing = Get-ManagementRoleAssignment -RoleAssignee $app.AppId -Role $Role -E
 if (-not $existing) {
     New-ManagementRoleAssignment -App $app.AppId -Role $Role -CustomResourceScope $NomPortee -ErrorAction Stop | Out-Null
 }
-$check = Get-ManagementRoleAssignment -RoleAssignee $app.AppId -Role $Role -ErrorAction Stop
-if ($check.CustomResourceScope -ne $NomPortee) {
-    throw "$Role exists on the app without being limited to '$NomPortee': remove it (Remove-ManagementRoleAssignment) and run again."
+$check = @(Get-ManagementRoleAssignment -RoleAssignee $app.AppId -Role $Role -ErrorAction Stop)
+$bad = @($check | Where-Object { $_.CustomResourceScope -ne $NomPortee })
+if ($check.Count -eq 0 -or $bad.Count -gt 0) {
+    throw "$Role on the app is missing or not limited to '$NomPortee' everywhere: remove the extra assignment(s) (Remove-ManagementRoleAssignment) and run again."
 }
 Ok "$Role limited to $Expediteur"
 
@@ -149,21 +150,31 @@ if ($awsOk) {
         Ok "/flashcards/prod/$nom ($type)"
     }
 } else {
-    $fichier = Join-Path ([Environment]::GetFolderPath("Desktop")) "flashcards-ssm.json"
+    # Never the Desktop (often synced to OneDrive): a local, non-synced folder, locked
+    # down BEFORE the secret is written.
+    $dossier = Join-Path $env:LOCALAPPDATA "flashcards-ssm"
+    New-Item -ItemType Directory -Force -Path $dossier | Out-Null
+    $fichier = Join-Path $dossier "flashcards-ssm.json"
+    if (-not (Test-Path $fichier)) { New-Item -ItemType File -Path $fichier | Out-Null }
+    icacls $fichier /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the permissions of $fichier: nothing written." }
     $parametres.GetEnumerator() | ForEach-Object {
         [ordered]@{ Name = "/flashcards/prod/$($_.Key)"; Type = $_.Value[0]; Value = $_.Value[1] }
     } | ConvertTo-Json | Set-Content -Path $fichier -Encoding utf8
-    icacls $fichier /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
     Write-Host @"
 
   File ready: $fichier  (holds the secret - readable by you only)
-  1. CloudShell -> Actions -> Upload file -> this file.
+  1. CloudShell -> Actions -> Upload file -> this file (paste the path above in the dialog).
   2. Paste in CloudShell:
 
      python3 -c "import json,subprocess; [subprocess.run(['aws','ssm','put-parameter','--region','$Region','--name',p['Name'],'--type',p['Type'],'--value',p['Value'],'--overwrite','--no-cli-pager'],check=True,stdout=subprocess.DEVNULL) and print('OK',p['Name']) for p in json.load(open('flashcards-ssm.json',encoding='utf-8-sig'))]" && shred -u flashcards-ssm.json
 
-  3. Delete the file from the Desktop once CloudShell printed $($parametres.Count) OK.
+  3. Come back here and press Enter once CloudShell printed $($parametres.Count) OK:
+     this script then deletes the local file.
 "@ -ForegroundColor Yellow
+    Read-Host "  Press Enter when SSM is written"
+    Remove-Item $fichier -Force -ErrorAction SilentlyContinue
+    Ok "local file deleted"
 }
 Remove-Variable secret, parametres -ErrorAction SilentlyContinue
 
