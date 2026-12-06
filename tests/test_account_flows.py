@@ -61,10 +61,13 @@ def test_confirm_key_single_use_then_login_works() -> None:
     key = _key(mail.outbox[0].body, "confirm")
     client = APIClient()
     assert (
-        client.post(f"{BASE}confirm/", {"key": key}, format="json").status_code == 200
+        client.post(
+            f"{BASE}confirm/", {"key": key, "password": PWD}, format="json"
+        ).status_code
+        == 200
     )
     assert User.objects.get(email="new@x.be").email_confirmed is True
-    again = client.post(f"{BASE}confirm/", {"key": key}, format="json")
+    again = client.post(f"{BASE}confirm/", {"key": key, "password": PWD}, format="json")
     assert again.status_code == 400 and again.json()["code"] == "invalid_key"
     login = client.post(
         f"{BASE}login/", {"email": "new@x.be", "password": PWD}, format="json"
@@ -101,7 +104,12 @@ def test_reset_flow_and_key_not_valid_for_confirm() -> None:
     assert len(mail.outbox) == 1
     assert mail.outbox[0].subject.startswith("Flashcards: reset")
     key = _key(mail.outbox[0].body, "reset")
-    assert c.post(f"{BASE}confirm/", {"key": key}, format="json").status_code == 400
+    assert (
+        c.post(
+            f"{BASE}confirm/", {"key": key, "password": PWD}, format="json"
+        ).status_code
+        == 400
+    )
     new = "another-long-password"
     ok = c.post(
         f"{BASE}password/reset/confirm/",
@@ -132,3 +140,55 @@ def test_patch_me_language() -> None:
     assert (user.ui_language, user.first_name) == ("en", "Pat")
     bad = c.patch(f"{BASE}me/", {"ui_language": "de"}, format="json")
     assert bad.status_code == 400
+
+
+@pytest.mark.django_db
+def test_mail_never_contains_the_user_supplied_name() -> None:
+    _register(first_name="Visit http://evil.example now")
+    assert "evil.example" not in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+def test_reregistering_an_unconfirmed_email_replaces_the_squatter_password() -> None:
+    _register(password="squatter-password-1")
+    _register(password=PWD)
+    user = User.objects.get(email="new@x.be")
+    assert user.check_password(PWD)
+    assert not user.check_password("squatter-password-1")
+
+
+@pytest.mark.django_db
+def test_confirm_requires_the_account_password() -> None:
+    _register(password="squatter-password-1")
+    key = _key(mail.outbox[0].body, "confirm")
+    wrong = APIClient().post(
+        f"{BASE}confirm/", {"key": key, "password": PWD}, format="json"
+    )
+    assert wrong.status_code == 400 and wrong.json()["code"] == "invalid_key"
+    assert User.objects.get(email="new@x.be").email_confirmed is False
+
+
+@pytest.mark.django_db
+def test_mail_is_sent_off_the_request_thread_when_async(settings) -> None:
+    import threading
+
+    from apps.accounts import emails
+
+    settings.FLASHCARDS_MAIL_ASYNC = True
+    user = User.objects.create_user("t@x.be", PWD)
+    seen: list[str] = []
+    original = emails._send
+
+    def spy(*args: Any) -> None:
+        seen.append(threading.current_thread().name)
+        original(*args)
+
+    emails._send = spy
+    try:
+        thread = emails.send_confirmation(user)
+        assert thread is not None
+        thread.join(timeout=10)
+    finally:
+        emails._send = original
+    assert seen and seen[0] != threading.current_thread().name
+    assert len(mail.outbox) == 1

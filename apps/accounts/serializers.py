@@ -35,6 +35,12 @@ class KeySerializer(serializers.Serializer[dict[str, Any]]):
     key = serializers.CharField(max_length=256)
 
 
+class ConfirmSerializer(KeySerializer):
+    password = serializers.CharField(
+        max_length=128, trim_whitespace=False, write_only=True
+    )
+
+
 class EmailSerializer(serializers.Serializer[dict[str, Any]]):
     email = serializers.EmailField(max_length=254)
 

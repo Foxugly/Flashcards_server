@@ -1,5 +1,5 @@
 Flashcards: confirm your email address
-Hello {{ name }},
+Hello,
 
 To activate your Flashcards account, open this link:
 {{ link }}

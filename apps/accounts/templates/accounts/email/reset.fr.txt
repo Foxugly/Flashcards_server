@@ -1,5 +1,5 @@
 Flashcards : réinitialisation du mot de passe
-Bonjour {{ name }},
+Bonjour,
 
 Pour choisir un nouveau mot de passe, ouvrez ce lien :
 {{ link }}

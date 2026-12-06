@@ -9,3 +9,6 @@ import os
 os.environ.setdefault("STATE", "DEV")
 
 from config.settings import *  # noqa: E402, F403
+
+# Mails synchronously: tests read mail.outbox right after the request.
+FLASHCARDS_MAIL_ASYNC = False

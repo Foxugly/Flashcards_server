@@ -193,6 +193,8 @@ GRAPH_TENANT_ID = _env("GRAPH_TENANT_ID")
 GRAPH_CLIENT_ID = _env("GRAPH_CLIENT_ID")
 GRAPH_CLIENT_SECRET = _env("GRAPH_CLIENT_SECRET")
 GRAPH_SENDER = _env("GRAPH_SENDER", DEFAULT_FROM_EMAIL)
+#: Send account mails on a background thread (no timing hint about accounts).
+FLASHCARDS_MAIL_ASYNC = _env_bool("FLASHCARDS_MAIL_ASYNC", True)
 
 # Redis db 13 is Flashcards' (OPERATIONS.md §3.4): cache + throttle counters only.
 REDIS_URL = _env("REDIS_URL", "redis://127.0.0.1:6379/13")

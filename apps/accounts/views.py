@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
@@ -24,9 +25,9 @@ from apps.accounts.email_tokens import (
     token_is_valid,
 )
 from apps.accounts.serializers import (
+    ConfirmSerializer,
     DetailSerializer,
     EmailSerializer,
-    KeySerializer,
     RegisterSerializer,
     ResetConfirmSerializer,
 )
@@ -65,14 +66,28 @@ class RegisterView(_Anonymous):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        if not User.objects.filter(email=data["email"]).exists():
+        # Always hash: the response time must not depend on the email.
+        hashed = make_password(data.pop("password"))
+        user = User.objects.filter(email=data["email"]).first()
+        if user is None:
             try:
                 with transaction.atomic():
                     user = User.objects.create_user(**data)
+                    user.password = hashed
+                    user.save(update_fields=["password"])
             except IntegrityError:  # concurrent registration of the same email
                 user = None
-            if user is not None:
-                emails.send_confirmation(user)
+        elif not user.email_confirmed:
+            # Nobody proved this mailbox yet: the latest registration wins, so a
+            # squatter's password never survives the owner's own sign-up.
+            for name, value in data.items():
+                setattr(user, name, value)
+            user.password = hashed
+            user.save()
+        else:
+            user = None  # confirmed account: say nothing, send nothing
+        if user is not None:
+            emails.send_confirmation(user)
         return _ok(
             "Check your mailbox to confirm your address.", status.HTTP_201_CREATED
         )
@@ -81,16 +96,20 @@ class RegisterView(_Anonymous):
 class ConfirmEmailView(_Anonymous):
     @extend_schema(
         operation_id="auth_confirm",
-        request=KeySerializer,
+        request=ConfirmSerializer,
         responses={200: DetailSerializer, 400: ErrorSerializer},
     )
     def post(self, request: Request) -> response.Response:
-        serializer = KeySerializer(data=request.data)
+        serializer = ConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         parsed = parse_key(serializer.validated_data["key"])
         if parsed is None or not confirmation_token_is_valid(*parsed):
             return _invalid_key()
         user = parsed[0]
+        # The account's password is required too: confirming an address that
+        # someone else registered must not hand them the account.
+        if not user.check_password(serializer.validated_data["password"]):
+            return _invalid_key()
         user.email_confirmed = True
         user.save(update_fields=["email_confirmed"])
         return _ok("Email confirmed.")

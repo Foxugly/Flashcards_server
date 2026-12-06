@@ -1,5 +1,5 @@
 Flashcards: wachtwoord opnieuw instellen
-Hallo {{ name }},
+Hallo,
 
 Open deze link om een nieuw wachtwoord te kiezen:
 {{ link }}
