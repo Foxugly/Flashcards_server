@@ -58,7 +58,9 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
 Port 8015, Redis db 13, vhosts `flashcards-api` / `flashcards.foxugly.com`, own Unix user
 `flashcards` (Fleet model), SSM `/flashcards/prod`. No Celery: mails go out on a background
 thread (`FLASHCARDS_MAIL_ASYNC`). Card images in `/srv/flashcards/media` (outside the code
-tree, served by nginx `/media/` with a sandbox CSP).
+tree, served by nginx `/media/` with a sandbox CSP; setgid `www-data`: never chmod upload
+directories, `FILE_UPLOAD_DIRECTORY_PERMISSIONS = None`). Box commands only through the
+`flashcards_manage` helper (`UMask=0027`). Fleet doc: `OPERATIONS.md §2` (flashcards block).
 
 **Runbook: `deploy/README.md`** (deploy flow, bootstrap, `flashcards_manage` helper, secret
 rotation, rollback). Deploy = push to `main` → `.github/workflows/deploy.yml` (calls `ci.yml`,
