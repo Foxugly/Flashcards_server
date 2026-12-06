@@ -8,10 +8,6 @@ name: CI
 on:
   pull_request:
   workflow_call:
-  # Until deploy.yml exists (plan 3), a push to main runs CI itself. Remove
-  # this trigger when deploy.yml (which calls this file) lands.
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -115,7 +111,11 @@ jobs:
           /tmp/lock-check/bin/pip check
       - name: Lint
         run: ruff check .
-      # TODO plan 3: gunicorn --check-config against deploy/systemd/flashcards-gunicorn.service
+      - name: gunicorn accepts the unit's arguments
+        run: |
+          mapfile -t args < <(python deploy/unit_exec_args.py deploy/systemd/flashcards-gunicorn.service gunicorn)
+          [ "${#args[@]}" -gt 0 ]
+          python -m gunicorn --check-config "${args[@]}"
       - name: Migrations are in sync with the models
         run: python manage.py makemigrations --check --dry-run
       - name: Schema is committed
