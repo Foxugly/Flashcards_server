@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -86,8 +87,10 @@ class AccountDetailView(_SuperadminView):
         data = s.validated_data
         if not get_user_model().objects.filter(pk=user_id).exists():
             raise NotFound()
-        if "max_collections" in data:
-            set_collection_limit(user_id, data["max_collections"])
-        if "is_active" in data:
-            set_active(request.user, user_id, data["is_active"])
+        # All or nothing: a refused deactivation leaves the limit as it was.
+        with transaction.atomic():
+            if "max_collections" in data:
+                set_collection_limit(user_id, data["max_collections"])
+            if "is_active" in data:
+                set_active(request.user, user_id, data["is_active"])
         return Response(AccountOutSerializer(_accounts().get(pk=user_id)).data)

@@ -45,7 +45,12 @@ def deactivate_account(user: Any, password: str) -> None:
     from apps.collections_app.errors import ServiceError
     from apps.collections_app.models import CollectionMember as _Member
 
-    # Ownership first: an owner gets the same answer whatever password was sent.
+    # Superadmin and ownership first: same answer whatever password was sent.
+    if user.is_superuser:
+        raise ServiceError(
+            "superadmin_cannot_deactivate",
+            "A superadmin account cannot be deactivated.",
+        )
     if _Member.objects.filter(user=user, role=_Member.OWNER).exists():
         raise ServiceError(
             "owner_must_transfer",
@@ -65,6 +70,12 @@ def _leave(user: Any, actor: Any) -> None:
     from apps.collections_app.errors import ServiceError
     from apps.collections_app.models import CollectionMember, OwnershipTransfer
 
+    if user.is_superuser:
+        # Review I2: deactivating a superadmin could leave nobody to reactivate.
+        raise ServiceError(
+            "superadmin_cannot_deactivate",
+            "A superadmin account cannot be deactivated.",
+        )
     with transaction.atomic():
         locked = get_user_model().objects.select_for_update().get(pk=user.pk)
         if CollectionMember.objects.filter(

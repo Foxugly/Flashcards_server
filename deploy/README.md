@@ -138,6 +138,15 @@ replaced), writes `DB_PASSWORD`, asks (no echo) for `GRAPH_CLIENT_SECRET` and
 when empty). It prints names and types only. A re-run (`bash deploy/ssm-cloudshell.sh`, no file)
 only writes what is missing or different: Enter keeps every existing value.
 
+**Graph (mail) is scripted, run it first, from the PC:** `pwsh -ExecutionPolicy Bypass -File
+.\deploy\m365-setup.ps1 -Expediteur hello@foxugly.com` creates the Entra app « Flashcards » and
+its client secret (24 months; note the printed expiry in OPERATIONS.md), registers it in Exchange
+with `Application Mail.Send` limited to that mailbox, and writes `GRAPH_*`, `DEFAULT_FROM_EMAIL`
+and `EMAIL_BACKEND` to SSM. In `ssm-cloudshell.sh`, press Enter on those lines.
+
+**Turnstile: set both keys or neither.** Secret without site key → register / forgot / resend
+always fail the check; site key without secret → the widget shows but nothing is verified.
+
 | `/flashcards/prod/` | Type | Value |
 |---|---|---|
 | `STATE` | String | `PROD` |

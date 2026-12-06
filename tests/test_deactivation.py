@@ -106,3 +106,40 @@ def test_admin_deactivation_revokes_sessions(db) -> None:
         f"/api/v1/admin/users/{user.pk}/", {"is_active": False}, format="json"
     )
     assert BlacklistedToken.objects.filter(token__jti=token["jti"]).exists()
+
+
+def test_a_superadmin_cannot_be_deactivated(db) -> None:
+    """Review I2: deactivating the only superadmin would lock the platform."""
+    root = make_user("r@x.be", is_superuser=True)
+    resp = client_for(root).post(URL, {"current_password": PWD}, format="json")
+    assert (
+        resp.status_code == 400
+        and resp.json()["code"] == "superadmin_cannot_deactivate"
+    )
+    other = make_user("r2@x.be", is_superuser=True)
+    url = f"/api/v1/admin/users/{other.pk}/"
+    resp = client_for(root).patch(url, {"is_active": False}, format="json")
+    assert (
+        resp.status_code == 400
+        and resp.json()["code"] == "superadmin_cannot_deactivate"
+    )
+    other.refresh_from_db()
+    assert other.is_active is True
+
+
+def test_admin_patch_is_all_or_nothing(env) -> None:
+    """Review M2: a refused deactivation leaves the limit unchanged."""
+    _, owner, _ = env
+    root = make_user("r@x.be", is_superuser=True)
+    url = f"/api/v1/admin/users/{owner.pk}/"
+    body = {"max_collections": 7, "is_active": False}
+    resp = client_for(root).patch(url, body, format="json")
+    assert resp.status_code == 400
+    owner.refresh_from_db()
+    assert owner.max_collections == 0
+
+
+def test_uploaded_files_are_not_world_readable(settings) -> None:
+    """Review M1: fleet rule, no 'other' bits on files nginx reads via www-data."""
+    assert settings.FILE_UPLOAD_PERMISSIONS == 0o640
+    assert settings.FILE_UPLOAD_DIRECTORY_PERMISSIONS == 0o750

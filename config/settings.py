@@ -172,6 +172,11 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = _env("MEDIA_ROOT", str(BASE_DIR / "media"))
 #: Card image limits (spec §8).
 FLASHCARDS_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+# Fleet rule: no "other" bits. nginx reads /media/ through the www-data group (the
+# media dir is setgid www-data, so new subdirectories inherit the group; no explicit
+# S_ISGID here: the unit's RestrictSUIDSGID would refuse it).
+FILE_UPLOAD_PERMISSIONS = 0o640
+FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o750
 FLASHCARDS_IMAGE_MAX_PIXELS = 40_000_000
 # Django refuses bigger uploads in memory before our own check runs.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
