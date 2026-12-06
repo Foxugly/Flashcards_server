@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from PIL import Image, UnidentifiedImageError
 
+from apps.cards.svg import clean_svg, looks_like_svg
 from apps.collections_app.errors import ServiceError
 
 #: Pillow format -> (extension, save kwargs)
@@ -25,10 +26,15 @@ def _invalid(detail: str) -> ServiceError:
 
 
 def clean_image(upload: Any) -> ContentFile:
-    """Check size, format and pixel count, then re-encode (metadata dropped)."""
+    """Check size, format and pixel count, then re-encode (metadata dropped).
+
+    SVG goes through ``clean_svg`` (allow-list, re-serialised) instead of Pillow.
+    """
     if upload.size is None or upload.size > settings.FLASHCARDS_IMAGE_MAX_BYTES:
         raise _invalid("The image is too large (5 MB at most).")
     data = upload.read()
+    if looks_like_svg(data):
+        return ContentFile(clean_svg(data), name="image.svg")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -36,7 +42,7 @@ def clean_image(upload: Any) -> ContentFile:
                 fmt = probe.format
                 width, height = probe.size
                 if fmt not in FORMATS:
-                    raise _invalid("Only JPEG, PNG and WebP images are accepted.")
+                    raise _invalid("Only JPEG, PNG, WebP and SVG images are accepted.")
                 if width * height > settings.FLASHCARDS_IMAGE_MAX_PIXELS:
                     raise _invalid("The image has too many pixels.")
                 probe.verify()

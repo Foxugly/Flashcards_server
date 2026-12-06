@@ -1,0 +1,2534 @@
+{
+  "title": "Flashcards water-polo",
+  "source": "Règles du jeu pour le Championnat belge de water-polo 2026-2027 (FRBN)",
+  "language": "fr",
+  "count": 86,
+  "categories": [
+    "Ballon",
+    "Banc & officiels",
+    "Comportement",
+    "Duel",
+    "Exclus & remplaçants",
+    "Gardien",
+    "Procédure",
+    "Remises & temps",
+    "Zone de but"
+  ],
+  "levels": [
+    1,
+    2,
+    3
+  ],
+  "illustration_style_en": "Realistic comic book illustration in the Franco-Belgian realistic tradition: precise ink outlines of varying weight, accurate athletic anatomy, natural proportions, expressive but believable faces, flat colours with soft cel shading and subtle halftone texture. Indoor competition swimming pool, deep blue water with realistic reflections and splashes, lane ropes in red, yellow and green, white water-polo goals with nets. Bright, even arena lighting. Wide 16:9 panel, one single scene, no panel borders. Team A wears white water-polo caps with ear guards, Team B wears dark blue caps with ear guards; goalkeepers wear red caps with the number 1. Cap numbers must be clearly readable when mentioned. Referees wear white shirts and white trousers on the pool deck.",
+  "illustration_negative_en": "no text, no captions, no speech bubbles, no letters except cap numbers, no logos, no watermark, no referee hand signals, no yellow or red cards shown, no flags raised, no scoreboard text, no arrows or diagram symbols, no extra limbs, no deformed hands",
+  "cards": [
+    {
+      "id": "WP-01",
+      "category": "Exclus & remplaçants",
+      "level": 3,
+      "question": "Un joueur reçoit sa 3e faute personnelle, et c'est une faute de penalty. Quand son remplaçant entre-t-il ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Après 18 s"
+        },
+        {
+          "key": "B",
+          "text": "Après 4 min"
+        },
+        {
+          "key": "C",
+          "text": "À la fin de la période"
+        },
+        {
+          "key": "D",
+          "text": "Immédiatement"
+        }
+      ],
+      "correct": "D",
+      "explanation": "À la 3e faute personnelle, le joueur est exclu pour le match. Si cette 3e faute est une faute de penalty, le remplaçant entre tout de suite.",
+      "sanction": "Exclu pour le match · remplaçant immédiat",
+      "reference": "Art. 17.4.1",
+      "illustration": "illustrations/WP-01.svg",
+      "illustration_prompt_en": "Pool deck: the officials' table, a scorer writing on a match sheet with three boxes ticked next to one name; a blue-capped player in the water looks back at the table."
+    },
+    {
+      "id": "WP-02",
+      "category": "Comportement",
+      "level": 3,
+      "question": "En cours de jeu, un bleu et un blanc se frappent volontairement en même temps. Comment reprend le jeu ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Chandelle d'arbitre"
+        },
+        {
+          "key": "B",
+          "text": "Un seul penalty, pour les blancs"
+        },
+        {
+          "key": "C",
+          "text": "Un penalty pour chaque équipe, les blancs tirent en premier"
+        },
+        {
+          "key": "D",
+          "text": "Coup franc aux blancs"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Les deux joueurs sont exclus pour le match (remplaçants après 4 min). Chaque équipe tire un penalty, en commençant par celle qui avait le ballon, qui reprend ensuite par un coup franc à mi-terrain.",
+      "sanction": "Deux cartons rouges · deux penaltys",
+      "reference": "Art. 10.10",
+      "illustration": "illustrations/WP-02.svg",
+      "illustration_prompt_en": "During play, a blue-capped and a white-capped player exchange punches at the same time, water exploding around them."
+    },
+    {
+      "id": "WP-03",
+      "category": "Comportement",
+      "level": 1,
+      "question": "En cours de jeu, le n°4 bleu donne volontairement un coup de poing au n°9 blanc. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion pour le match + penalty, remplaçant après 4 min"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion pour le match, remplaçant à la 1re occasion"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "A",
+      "explanation": "C'est une action violente (brutalité) : exclusion pour le match avec carton rouge, penalty pour l'adversaire, et le remplaçant n'entre qu'après 4 min de jeu effectif.",
+      "sanction": "Carton rouge + penalty · remplaçant après 4 min",
+      "reference": "Art. 10.2.1 · 10.8.2",
+      "illustration": "illustrations/WP-03.svg",
+      "illustration_prompt_en": "In the water, blue cap no. 4 throws a violent punch to the face of white cap no. 9; the ball is far away at the other end of the pool."
+    },
+    {
+      "id": "WP-04",
+      "category": "Procédure",
+      "level": 1,
+      "question": "Le tir de penalty frappe le poteau et revient dans le terrain. Que se passe-t-il ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Le penalty est rejoué"
+        },
+        {
+          "key": "B",
+          "text": "Remise en jeu pour la défense"
+        },
+        {
+          "key": "C",
+          "text": "Le ballon reste en jeu"
+        },
+        {
+          "key": "D",
+          "text": "Le jeu est arrêté"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Sur un penalty, si le ballon rebondit sur le poteau, la barre ou le gardien, il reste en jeu. Personne d'autre n'a besoin de le toucher pour qu'un but soit marqué.",
+      "sanction": "Jeu continu",
+      "reference": "Art. 16.7",
+      "illustration": "illustrations/WP-04.svg",
+      "illustration_prompt_en": "A penalty shot hits the goal post and bounces back into the pool, spray flying; the white shooter and red-capped goalkeeper watch it."
+    },
+    {
+      "id": "WP-05",
+      "category": "Banc & officiels",
+      "level": 2,
+      "question": "L'entraîneur adjoint conteste une décision, sans être grossier. Que peut faire l'arbitre ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton rouge"
+        },
+        {
+          "key": "B",
+          "text": "Carton jaune au coach principal"
+        },
+        {
+          "key": "C",
+          "text": "Carton jaune à l'adjoint"
+        },
+        {
+          "key": "D",
+          "text": "Rien, seul le coach peut être sanctionné"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Un officiel d'équipe autre que l'entraîneur principal ne peut pas recevoir de jaune. S'il conteste de façon inacceptable pour l'arbitre, c'est un rouge directement.",
+      "sanction": "Carton rouge (adjoint)",
+      "reference": "Art. 18.3.4",
+      "illustration": "illustrations/WP-05.svg",
+      "illustration_prompt_en": "Pool deck: an assistant coach jumps up from the blue bench and argues vehemently toward the referee."
+    },
+    {
+      "id": "WP-06",
+      "category": "Gardien",
+      "level": 2,
+      "question": "Le gardien, dans sa box, pose les pieds au fond pour se grandir face au tireur. Faute ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui, faute simple"
+        },
+        {
+          "key": "B",
+          "text": "Non, c'est permis"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Dans sa zone des 6 m (la box), le gardien a le droit de toucher le fond, de jouer à deux mains et poing fermé.",
+      "sanction": "Aucune",
+      "reference": "Art. 8.2.11",
+      "illustration": "illustrations/WP-06.svg",
+      "illustration_prompt_en": "Underwater cross-section near the goal: the red-capped goalkeeper stands on the pool floor close to his goal, arms raised to look taller, facing a white-capped shooter who holds the ball up."
+    },
+    {
+      "id": "WP-07",
+      "category": "Exclus & remplaçants",
+      "level": 3,
+      "question": "Un blanc et un bleu sont exclus en même temps ; les blancs avaient le ballon. Comment reprend le jeu ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Chandelle d'arbitre"
+        },
+        {
+          "key": "B",
+          "text": "Coup franc aux bleus"
+        },
+        {
+          "key": "C",
+          "text": "Coup franc aux blancs, possession remise à 28 s"
+        },
+        {
+          "key": "D",
+          "text": "Coup franc aux blancs, chronomètre de possession non remis"
+        }
+      ],
+      "correct": "D",
+      "explanation": "En cas d'exclusions simultanées, le jeu reprend par un coup franc pour l'équipe qui avait le ballon, sans remettre le chronomètre de possession. Sans possession, ce serait une chandelle d'arbitre.",
+      "sanction": "Deux exclusions · coup franc à l'équipe en possession",
+      "reference": "Art. 10.9",
+      "illustration": "illustrations/WP-07.svg",
+      "illustration_prompt_en": "Two pairs of players: a white and a blue player tangled together in a foul, while another white player holds the ball nearby."
+    },
+    {
+      "id": "WP-08",
+      "category": "Duel",
+      "level": 1,
+      "question": "Le n°4 bleu enfonce sous l'eau le n°7 blanc, qui n'a pas le ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Couler un adversaire qui ne tient pas le ballon est une faute d'exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.4.3.3",
+      "illustration": "illustrations/WP-08.svg",
+      "illustration_prompt_en": "Blue cap no. 4 presses white cap no. 7 down under the water by the shoulders, bubbles rising; the ball floats a few metres away, free."
+    },
+    {
+      "id": "WP-09",
+      "category": "Duel",
+      "level": 3,
+      "question": "Le n°2 bleu, défenseur, passe entièrement sous l'eau pour prendre l'avantage sur son attaquant. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Un défenseur qui passe sous l'eau pour prendre l'avantage gêne l'adversaire : c'est une faute d'exclusion. Un attaquant qui fait la même chose ne commet qu'une faute simple.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.4.3.2",
+      "illustration": "illustrations/WP-09.svg",
+      "illustration_prompt_en": "Underwater cross-section: defender blue cap no. 2 swims completely submerged beneath an attacker in white cap no. 11 who holds the ball up at the surface."
+    },
+    {
+      "id": "WP-10",
+      "category": "Exclus & remplaçants",
+      "level": 1,
+      "question": "Combien de temps dure au maximum une exclusion simple ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Jusqu'au prochain but"
+        },
+        {
+          "key": "B",
+          "text": "18 s de jeu effectif"
+        },
+        {
+          "key": "C",
+          "text": "30 s de jeu effectif"
+        },
+        {
+          "key": "D",
+          "text": "20 s de jeu effectif"
+        }
+      ],
+      "correct": "B",
+      "explanation": "L'exclusion dure 18 s de temps de jeu effectif au plus. Elle peut finir plus tôt : but, récupération du ballon par l'équipe de l'exclu, ou coup franc, remise ou penalty obtenu par cette équipe.",
+      "sanction": "Exclusion de 18 s au plus",
+      "reference": "Art. 10.5.2.1",
+      "illustration": "illustrations/WP-10.svg",
+      "illustration_prompt_en": "Pool deck: the officials' table with two seated timekeepers watching a stopwatch; a player in a blue cap waits in the corner re-entry area in the water."
+    },
+    {
+      "id": "WP-11",
+      "category": "Zone de but",
+      "level": 1,
+      "question": "Dans les 6 m, le n°4 bleu retient le n°9 blanc, face au but avec seulement le gardien devant lui. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Toute faute d'un défenseur dans ses 6 m qui empêche un but probable est une faute de penalty.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.1.1",
+      "illustration": "illustrations/WP-11.svg",
+      "illustration_prompt_en": "In front of goal, blue cap no. 4 holds back white cap no. 9 by the arm just as a pass arrives toward no. 9, who is alone facing the red-capped goalkeeper; ball in the air."
+    },
+    {
+      "id": "WP-12",
+      "category": "Ballon",
+      "level": 1,
+      "question": "Le n°7 blanc, attaqué par un défenseur, enfonce le ballon sous l'eau. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Couler le ballon quand on est attaqué, ou pour le cacher, est une faute simple.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.10",
+      "illustration": "illustrations/WP-12.svg",
+      "illustration_prompt_en": "White cap no. 7, being tackled by a blue-capped defender who grabs his shoulders, pushes the ball completely under the water surface; half-underwater view."
+    },
+    {
+      "id": "WP-13",
+      "category": "Zone de but",
+      "level": 3,
+      "question": "Le n°11 blanc est à moins de 2 m de la ligne de but, mais sur le côté, hors de la zone de but. Faute ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui, règle des 2 m"
+        },
+        {
+          "key": "B",
+          "text": "Non, c'est permis"
+        }
+      ],
+      "correct": "B",
+      "explanation": "La zone de but s'étend seulement sur 2 m de part et d'autre des poteaux. Être au-delà des 2 m mais hors de cette zone n'est pas une faute.",
+      "sanction": "Aucune",
+      "reference": "Art. 8.2.8.1",
+      "illustration": "illustrations/WP-13.svg",
+      "illustration_prompt_en": "View from above the goal end: white cap no. 11 floats very close to the goal line but well to the side of the goal, near the side lane rope, far outside the posts; the ball is further out."
+    },
+    {
+      "id": "WP-14",
+      "category": "Ballon",
+      "level": 1,
+      "question": "Le n°8 blanc prend appui sur le fond du bassin pour lever le ballon. Faute ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui, faute simple"
+        },
+        {
+          "key": "B",
+          "text": "Non, c'est permis"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Marcher ou prendre appui sur le fond pour jouer le ballon est une faute simple pour un joueur de champ, où qu'il soit.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.11.3",
+      "illustration": "illustrations/WP-14.svg",
+      "illustration_prompt_en": "Underwater cross-section view: white cap no. 8 stands with both feet flat on the pool floor, pushing up to raise the ball high above the surface; a blue-capped defender treads water nearby."
+    },
+    {
+      "id": "WP-15",
+      "category": "Comportement",
+      "level": 3,
+      "question": "Pendant un temps mort, le n°6 bleu insulte l'arbitre. Quand son remplaçant peut-il entrer ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Jamais"
+        },
+        {
+          "key": "B",
+          "text": "Après 4 min de jeu"
+        },
+        {
+          "key": "C",
+          "text": "Après 18 s de jeu"
+        },
+        {
+          "key": "D",
+          "text": "Immédiatement, avant la reprise"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Une inconduite pendant un arrêt de jeu (temps mort, pause, après un but) entraîne l'exclusion pour le match, mais le remplaçant entre tout de suite et le jeu reprend normalement.",
+      "sanction": "Carton rouge · remplaçant immédiat",
+      "reference": "Art. 10.6.3.2",
+      "illustration": "illustrations/WP-15.svg",
+      "illustration_prompt_en": "During a time-out, players gathered at their side; blue cap no. 6 in the water shouts angrily at the referee on the deck."
+    },
+    {
+      "id": "WP-16",
+      "category": "Procédure",
+      "level": 2,
+      "question": "Après le coup de sifflet du penalty, le n°4 bleu gêne le tireur. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion pour le match, penalty maintenu ou rejoué"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s, penalty rejoué"
+        },
+        {
+          "key": "C",
+          "text": "Coup franc aux blancs"
+        },
+        {
+          "key": "D",
+          "text": "Penalty rejoué, sans exclusion"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Interférer avec un tir de penalty après le sifflet entraîne l'exclusion pour le match avec carton rouge. Le penalty reste valable (le but compte s'il est marqué) ou est rejoué.",
+      "sanction": "Carton rouge · penalty maintenu",
+      "reference": "Art. 10.1.7 · 10.7",
+      "illustration": "illustrations/WP-16.svg",
+      "illustration_prompt_en": "Penalty in progress: the white shooter no. 9 raises the ball, and blue cap no. 4 swims in from the side grabbing his arm."
+    },
+    {
+      "id": "WP-17",
+      "category": "Comportement",
+      "level": 2,
+      "question": "L'équipe bleue a déjà un jaune. Le n°10 bleu, qui n'avait rien fait avant, simule à son tour. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton rouge au n°10"
+        },
+        {
+          "key": "B",
+          "text": "Rien, ce n'est pas lui qui a eu le jaune"
+        },
+        {
+          "key": "C",
+          "text": "Deuxième carton jaune à l'équipe"
+        },
+        {
+          "key": "D",
+          "text": "Carton rouge au coach"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Après un jaune d'équipe, le joueur qui récidive reçoit un rouge et est exclu pour le match, même s'il n'était pas à l'origine du premier jaune.",
+      "sanction": "Carton rouge (joueur)",
+      "reference": "Art. 18.3.2.2 · 18.3.5.3",
+      "illustration": "illustrations/WP-17.svg",
+      "illustration_prompt_en": "Blue cap no. 10 fakes a foul with arms flying up and a splash, the nearest white player clearly not touching him."
+    },
+    {
+      "id": "WP-18",
+      "category": "Remises & temps",
+      "level": 2,
+      "question": "Tir sur le poteau, et l'équipe qui a tiré récupère le rebond. Combien de temps de possession a-t-elle ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "18 s"
+        },
+        {
+          "key": "B",
+          "text": "28 s"
+        },
+        {
+          "key": "C",
+          "text": "15 s"
+        },
+        {
+          "key": "D",
+          "text": "Le temps qui restait avant le tir"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Après un tir, si l'équipe qui a tiré reprend le ballon, elle dispose de 18 s. Si c'est l'adversaire qui le récupère, il a 28 s.",
+      "sanction": "Possession remise à 18 s",
+      "reference": "Art. 9.8.2",
+      "illustration": "illustrations/WP-18.svg",
+      "illustration_prompt_en": "A shot bounces back off the goal post with a splash; the white-capped shooter's team-mate (white cap no. 5) grabs the rebound; red-capped goalkeeper turning."
+    },
+    {
+      "id": "WP-19",
+      "category": "Gardien",
+      "level": 3,
+      "question": "Le gardien sort de sa box et accroche l'attaquant parti en contre-attaque pour stopper l'action. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Hors de sa box, le gardien est traité comme un joueur de champ. Une faute pour casser la contre-attaque est une faute tactique, donc une exclusion. Dans sa box, une faute qui empêche un but probable donnerait un penalty.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.5",
+      "illustration": "illustrations/WP-19.svg",
+      "illustration_prompt_en": "Counter-attack: the red-capped goalkeeper has swum far out of his goal and grabs the white-capped attacker (no. 10) carrying the ball, stopping him; his own goal empty far behind."
+    },
+    {
+      "id": "WP-20",
+      "category": "Banc & officiels",
+      "level": 2,
+      "question": "Le coach principal vient de recevoir un rouge. Que peut faire l'adjoint qui le remplace ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Se déplacer librement le long du bassin"
+        },
+        {
+          "key": "B",
+          "text": "Rien, l'équipe joue sans coach"
+        },
+        {
+          "key": "C",
+          "text": "Diriger seulement après la mi-temps"
+        },
+        {
+          "key": "D",
+          "text": "Diriger l'équipe, mais rester assis sauf pause, temps mort ou après un but"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Un autre officiel prend les droits de l'entraîneur principal, mais il doit rester assis sur le banc, sauf pendant les pauses, les temps morts ou avant la reprise après un but.",
+      "sanction": "Intérim assis",
+      "reference": "Art. 18.3.7",
+      "illustration": "illustrations/WP-20.svg",
+      "illustration_prompt_en": "Pool deck: the head coach walks away from the bench toward the exit, while the assistant coach sits down on the bench beside the blue substitutes."
+    },
+    {
+      "id": "WP-21",
+      "category": "Procédure",
+      "level": 2,
+      "question": "Le gardien avance avant le coup de sifflet et le tir de penalty est raté. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "But accordé"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion du gardien et penalty rejoué"
+        },
+        {
+          "key": "C",
+          "text": "Penalty rejoué, sans exclusion"
+        },
+        {
+          "key": "D",
+          "text": "Le jeu continue"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Si le gardien part avant le sifflet et que le tir n'entre pas, le gardien est exclu et le penalty est rejoué. Si le tir est marqué, le but compte.",
+      "sanction": "Exclusion du gardien + penalty rejoué",
+      "reference": "Art. 10.2.3.2 · 16.6",
+      "illustration": "illustrations/WP-21.svg",
+      "illustration_prompt_en": "Penalty: the red-capped goalkeeper lunges forward off his goal line before the shot, while the white shooter no. 9 still holds the ball raised."
+    },
+    {
+      "id": "WP-22",
+      "category": "Procédure",
+      "level": 3,
+      "question": "Les deux arbitres sifflent au même moment une exclusion et un penalty contre des équipes adverses. Que retient-on ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Le penalty"
+        },
+        {
+          "key": "B",
+          "text": "Une chandelle d'arbitre"
+        },
+        {
+          "key": "C",
+          "text": "Les deux sanctions"
+        },
+        {
+          "key": "D",
+          "text": "L'exclusion"
+        }
+      ],
+      "correct": "A",
+      "explanation": "En cas de décisions simultanées sans accord, la faute de penalty l'emporte sur l'exclusion, qui elle-même l'emporte sur la faute simple.",
+      "sanction": "Penalty",
+      "reference": "Art. 3.8.6.3",
+      "illustration": "illustrations/WP-22.svg",
+      "illustration_prompt_en": "Pool deck: two referees on opposite sides of the pool both blowing their whistles at the same moment, pointing at different players."
+    },
+    {
+      "id": "WP-23",
+      "category": "Ballon",
+      "level": 1,
+      "question": "Loin de son but, le n°5 bleu frappe le ballon poing fermé. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Frapper le ballon poing fermé est une faute simple, sauf pour le gardien dans sa box. Dans ses propres 6 m, un joueur de champ commettrait une faute de penalty.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.11.1",
+      "illustration": "illustrations/WP-23.svg",
+      "illustration_prompt_en": "Mid-pool, far from any goal, blue cap no. 5 punches the ball with a clenched fist; a white-capped player reaches for it."
+    },
+    {
+      "id": "WP-24",
+      "category": "Remises & temps",
+      "level": 3,
+      "question": "Il reste 24 s de possession aux blancs quand un bleu est exclu. Combien de temps ont-ils après la remise en jeu ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "20 s"
+        },
+        {
+          "key": "B",
+          "text": "28 s"
+        },
+        {
+          "key": "C",
+          "text": "18 s"
+        },
+        {
+          "key": "D",
+          "text": "24 s"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Après une exclusion, l'équipe garde 18 s, ou le temps restant s'il est plus long. Ici, 24 s.",
+      "sanction": "Possession : 24 s",
+      "reference": "Art. 9.9",
+      "illustration": "illustrations/WP-24.svg",
+      "illustration_prompt_en": "White team in possession, blue defender no. 8 near the goal; a wall-mounted shot clock shows only a large red 24."
+    },
+    {
+      "id": "WP-25",
+      "category": "Remises & temps",
+      "level": 3,
+      "question": "Après un coup franc accordé aux blancs hors des 6 m, le n°4 bleu pousse le ballon dans les 6 m pour empêcher le tir direct. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Pousser délibérément le ballon à l'intérieur des 6 m pour empêcher un tir direct est une faute de penalty.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.5.2",
+      "illustration": "illustrations/WP-25.svg",
+      "illustration_prompt_en": "Blue cap no. 4 pushes the floating ball toward his own goal with his hand while white cap no. 9 tries to reach it; red-capped goalkeeper in goal."
+    },
+    {
+      "id": "WP-26",
+      "category": "Comportement",
+      "level": 1,
+      "question": "L'arbitre peut-il montrer un carton jaune à un joueur, individuellement ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui"
+        },
+        {
+          "key": "B",
+          "text": "Non, le jaune va au coach ou à l'équipe"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Le carton jaune ne s'adresse qu'à l'entraîneur principal ou à l'équipe dans son ensemble, jamais à un joueur seul.",
+      "sanction": "—",
+      "reference": "Art. 18.2.1",
+      "illustration": "illustrations/WP-26.svg",
+      "illustration_prompt_en": "A white-capped player fakes a foul in the water, arms in the air, while a referee on the deck watches."
+    },
+    {
+      "id": "WP-27",
+      "category": "Comportement",
+      "level": 2,
+      "question": "Les bleus multiplient les simulations depuis le début du match. Que peut faire l'arbitre ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton jaune au joueur fautif"
+        },
+        {
+          "key": "B",
+          "text": "Carton rouge au joueur"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune à l'équipe"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Les fautes répétées et les simulations peuvent valoir un carton jaune à l'équipe, qui sert d'avertissement à tous ses joueurs.",
+      "sanction": "Carton jaune (équipe)",
+      "reference": "Art. 18.2.4 · 18.4.2",
+      "illustration": "illustrations/WP-27.svg",
+      "illustration_prompt_en": "Blue cap no. 5 dramatically throws himself backwards with a big splash, faking a foul, while a white player is a metre away; the blue bench reacts."
+    },
+    {
+      "id": "WP-28",
+      "category": "Banc & officiels",
+      "level": 1,
+      "question": "Le coach, déjà averti d'un jaune, conteste à nouveau. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton rouge"
+        },
+        {
+          "key": "B",
+          "text": "Deuxième carton jaune"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune à l'équipe"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Un entraîneur principal qui récidive après un jaune reçoit un carton rouge.",
+      "sanction": "Carton rouge (coach)",
+      "reference": "Art. 18.3.3.1",
+      "illustration": "illustrations/WP-28.svg",
+      "illustration_prompt_en": "Pool deck: the blue team's coach, clearly losing his temper, shouts again at the referee."
+    },
+    {
+      "id": "WP-29",
+      "category": "Zone de but",
+      "level": 2,
+      "question": "Dans ses propres 6 m, le n°6 bleu (joueur de champ) bloque un tir à deux mains. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Dans sa zone des 6 m, bloquer ou tenter de bloquer à deux mains est une faute de penalty, même sans but probable.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.2.1",
+      "illustration": "illustrations/WP-29.svg",
+      "illustration_prompt_en": "Right in front of his own goal, field player blue cap no. 6 blocks a shot with both hands raised; the red-capped goalkeeper behind him."
+    },
+    {
+      "id": "WP-30",
+      "category": "Zone de but",
+      "level": 2,
+      "question": "Dans les 6 m, le n°4 bleu gêne par derrière le n°9 blanc qui tire, mais le tir entre. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "But accordé + penalty"
+        },
+        {
+          "key": "B",
+          "text": "But refusé, penalty"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "But accordé, pas de penalty"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Pour une faute par derrière sur un tireur, l'arbitre attend la fin du tir. Si le but est marqué, il est accordé et il n'y a pas de penalty.",
+      "sanction": "But accordé",
+      "reference": "Art. 11.1.1.4.2",
+      "illustration": "illustrations/WP-30.svg",
+      "illustration_prompt_en": "White cap no. 9 shoots hard at goal from close range while blue cap no. 4 grabs him from behind; the ball flies into the net past the red-capped goalkeeper."
+    },
+    {
+      "id": "WP-31",
+      "category": "Banc & officiels",
+      "level": 3,
+      "question": "À la fin de la pause de 3 min avant les tirs au but, les bleus ne sont pas prêts. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Défaite par forfait"
+        },
+        {
+          "key": "B",
+          "text": "Carton jaune à l'équipe"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune à l'entraîneur principal"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Une équipe pas prête à la fin de la pause vaut un jaune à son entraîneur principal, et un rouge s'il a déjà un jaune.",
+      "sanction": "Carton jaune (coach)",
+      "reference": "Annexe 3, 1.2.2.2",
+      "illustration": "illustrations/WP-31.svg",
+      "illustration_prompt_en": "End of the match: the blue team's coach and players stand around the bench, not ready, while the referee waits by the pool."
+    },
+    {
+      "id": "WP-32",
+      "category": "Ballon",
+      "level": 1,
+      "question": "Hors des 6 m, le n°6 bleu ramasse le ballon des deux mains en même temps. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Toucher le ballon des deux mains en même temps est une faute simple pour un joueur de champ.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.11.2",
+      "illustration": "illustrations/WP-32.svg",
+      "illustration_prompt_en": "Far from the goal, blue cap no. 6 picks up the floating ball with both hands at the same time; a white-capped attacker nearby."
+    },
+    {
+      "id": "WP-33",
+      "category": "Remises & temps",
+      "level": 2,
+      "question": "Coup franc pour les blancs. Le n°4 bleu touche le ballon avant qu'il ait quitté la main du tireur. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Tenter de jouer le ballon avant qu'il ait quitté la main du lanceur est une interférence : faute d'exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.1.2",
+      "illustration": "illustrations/WP-33.svg",
+      "illustration_prompt_en": "White cap no. 9 is about to release a free throw, the ball still in his hand, and blue cap no. 4 already reaches and touches the ball."
+    },
+    {
+      "id": "WP-34",
+      "category": "Exclus & remplaçants",
+      "level": 2,
+      "question": "Le n°6 bleu vient d'être exclu mais reste sur place et gêne un attaquant. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Un joueur exclu qui interfère volontairement avec le jeu, ou qui ne commence pas à sortir tout de suite, commet une faute de penalty.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.3",
+      "illustration": "illustrations/WP-34.svg",
+      "illustration_prompt_en": "Blue cap no. 6, who should be leaving the field, stays in front of his goal and grabs a white attacker holding the ball."
+    },
+    {
+      "id": "WP-35",
+      "category": "Comportement",
+      "level": 3,
+      "question": "Pendant le jeu, le n°7 blanc va s'asseoir sur le bord du bassin, sans être blessé ni remplacé. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion pour le match, remplaçant à la 1re occasion"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Sortir de l'eau sans remplacement, blessure ni accord de l'arbitre est considéré comme de l'inconduite : exclusion pour le reste du match.",
+      "sanction": "Carton rouge · coup franc adverse",
+      "reference": "Art. 10.2.2.5",
+      "illustration": "illustrations/WP-35.svg",
+      "illustration_prompt_en": "During play, white cap no. 7 sits on the pool edge, legs in the water, clearly unhurt and relaxed, while the game continues behind him."
+    },
+    {
+      "id": "WP-36",
+      "category": "Duel",
+      "level": 1,
+      "question": "Le n°4 bleu tire en arrière le n°7 blanc, qui part vers le ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Tirer en arrière un adversaire qui ne tient pas le ballon est une faute d'exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.4.3.3",
+      "illustration": "illustrations/WP-36.svg",
+      "illustration_prompt_en": "Blue cap no. 4 pulls white cap no. 7 backwards by the shoulder as no. 7 sprints toward a free floating ball."
+    },
+    {
+      "id": "WP-37",
+      "category": "Procédure",
+      "level": 3,
+      "question": "Pendant un penalty, le gardien reste mal placé malgré l'avertissement de l'arbitre. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton jaune à l'équipe"
+        },
+        {
+          "key": "B",
+          "text": "But accordé directement"
+        },
+        {
+          "key": "C",
+          "text": "Le penalty est tiré quand même"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion du gardien, un autre joueur prend sa place"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Le joueur ou le gardien qui ne se place pas après avertissement est exclu. Un coéquipier remplace le gardien pour ce tir, sans ses privilèges.",
+      "sanction": "Exclusion · remplacement sans privilèges",
+      "reference": "Art. 10.2.3.1 · 16.5",
+      "illustration": "illustrations/WP-37.svg",
+      "illustration_prompt_en": "Penalty setup: the white shooter no. 9 waits with the ball raised on the 5 m line; the red-capped goalkeeper floats well off his goal line, out of position; a referee on the deck looks at him."
+    },
+    {
+      "id": "WP-38",
+      "category": "Comportement",
+      "level": 3,
+      "question": "Dans un duel, le n°4 bleu lance un coup de pied vers l'adversaire, sans le toucher et sans intention de blesser. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion pour le match + penalty, remplaçant après 4 min"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Un mouvement destiné à donner un coup de pied ou à frapper, avec ou sans contact, est un mouvement disproportionné : exclusion. Avec intention de blesser, ce serait une action violente.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.6",
+      "illustration": "illustrations/WP-38.svg",
+      "illustration_prompt_en": "Underwater cross-section: blue cap no. 4 swings a leg in a kicking motion toward a white-capped opponent without touching him."
+    },
+    {
+      "id": "WP-39",
+      "category": "Zone de but",
+      "level": 3,
+      "question": "Avant le début de la 3e période, un joueur déplace volontairement le but. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Modifier volontairement l'alignement du but avant le début d'une période est une faute simple. Pendant le jeu, un défenseur qui déplace son but donne un penalty.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.2",
+      "illustration": "illustrations/WP-39.svg",
+      "illustration_prompt_en": "Between periods, a player in the water pulls one white goal post and visibly shifts the whole goal sideways; no play going on."
+    },
+    {
+      "id": "WP-40",
+      "category": "Banc & officiels",
+      "level": 3,
+      "question": "Belgique : le joueur-coach reçoit sa 3e faute personnelle. Peut-il continuer à diriger ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui, depuis le banc, bonnet enlevé"
+        },
+        {
+          "key": "B",
+          "text": "Non, il doit quitter la zone de compétition"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Exclu pour 3 fautes personnelles, le joueur-coach reste sur le banc, bonnet enlevé, et continue à diriger son équipe.",
+      "sanction": "Il dirige depuis le banc",
+      "reference": "FRBN 5",
+      "illustration": "illustrations/WP-40.svg",
+      "illustration_prompt_en": "Pool deck: a player without a cap sitting on the blue bench, wet from the water, giving instructions to his team with his arm raised."
+    },
+    {
+      "id": "WP-41",
+      "category": "Remises & temps",
+      "level": 1,
+      "question": "Le chronomètre de possession arrive à 0 et les blancs n'ont pas tiré. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Chandelle d'arbitre"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Garder le ballon au-delà du temps de possession est une faute simple.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.3 · 9.2",
+      "illustration": "illustrations/WP-41.svg",
+      "illustration_prompt_en": "White team attacking without shooting; on the wall above the pool, a shot-clock display shows only a large red 0 (no other text); goalkeeper in red cap waiting."
+    },
+    {
+      "id": "WP-42",
+      "category": "Procédure",
+      "level": 2,
+      "question": "Pendant un tir de penalty, où doivent se trouver les autres joueurs ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Derrière la ligne médiane"
+        },
+        {
+          "key": "B",
+          "text": "N'importe où, sauf entre le tireur et le but"
+        },
+        {
+          "key": "C",
+          "text": "Hors des 6 m et à au moins 3 m du tireur"
+        },
+        {
+          "key": "D",
+          "text": "Hors des 5 m, à 2 m du tireur"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Tous les joueurs sauf le tireur et le gardien sont hors des 6 m et à au moins 3 m du tireur. Sur la ligne des 6 m, un défenseur choisit sa place en premier de chaque côté.",
+      "sanction": "Placement réglementaire",
+      "reference": "Art. 16.3",
+      "illustration": "illustrations/WP-42.svg",
+      "illustration_prompt_en": "Penalty setup seen from above: the white shooter on the 5 m line, the red-capped goalkeeper on his line, the other players gathered further out but not yet placed."
+    },
+    {
+      "id": "WP-43",
+      "category": "Exclus & remplaçants",
+      "level": 1,
+      "question": "Où le joueur exclu doit-il aller avant de pouvoir rentrer ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Dans la zone de réentrée derrière sa propre ligne de but"
+        },
+        {
+          "key": "B",
+          "text": "N'importe où hors du terrain"
+        },
+        {
+          "key": "C",
+          "text": "Sur le banc de son équipe"
+        },
+        {
+          "key": "D",
+          "text": "Dans le coin opposé au banc, côté adverse"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Sans quitter l'eau, il rejoint la zone d'exclusion et de réentrée derrière sa propre ligne de but, côté bancs, et y refait surface de façon visible.",
+      "sanction": "Zone de réentrée",
+      "reference": "Art. 10.4.2",
+      "illustration": "illustrations/WP-43.svg",
+      "illustration_prompt_en": "A blue-capped player swims away from play after an exclusion; wide view of the whole pool with both goals and the team benches on one side."
+    },
+    {
+      "id": "WP-44",
+      "category": "Zone de but",
+      "level": 2,
+      "question": "Dans ses propres 6 m, le n°5 bleu (joueur de champ) frappe le ballon poing fermé. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Un joueur de champ qui joue le ballon poing fermé dans sa zone des 6 m commet une faute de penalty, même sans but probable.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.2.2",
+      "illustration": "illustrations/WP-44.svg",
+      "illustration_prompt_en": "Close to his own goal, in front of the goalkeeper, field player blue cap no. 5 punches a shot away with a clenched fist; a white-capped shooter in the foreground."
+    },
+    {
+      "id": "WP-45",
+      "category": "Duel",
+      "level": 3,
+      "question": "Hors des 6 m, le n°4 bleu retient le n°7 blanc, qui tient le ballon en main. Faute ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui, exclusion"
+        },
+        {
+          "key": "B",
+          "text": "Non, c'est un tacle permis"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Retenir, couler ou tirer un adversaire qui tient le ballon est un tacle autorisé. La faute d'exclusion vise un adversaire qui ne tient pas le ballon ou qui le dribble.",
+      "sanction": "Aucune",
+      "reference": "Art. 10.1.4 · annexe 10, 2.60",
+      "illustration": "illustrations/WP-45.svg",
+      "illustration_prompt_en": "Away from goal, blue cap no. 4 wraps his arms around white cap no. 7, who is holding the ball high in his raised hand."
+    },
+    {
+      "id": "WP-46",
+      "category": "Remises & temps",
+      "level": 2,
+      "question": "Le n°4 bleu jette le ballon au loin pour empêcher les blancs de jouer vite leur coup franc. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune à l'équipe"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Une action destinée à retarder le jeu ou à empêcher un but probable, comme jeter le ballon au loin avant un coup franc, est une faute de penalty.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.5.1",
+      "illustration": "illustrations/WP-46.svg",
+      "illustration_prompt_en": "Blue cap no. 4 throws the ball far away down the pool while white cap no. 9 reaches to take a free throw."
+    },
+    {
+      "id": "WP-47",
+      "category": "Comportement",
+      "level": 1,
+      "question": "Sans aucun contact, le n°6 blanc se jette en arrière pour faire croire à une faute. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton rouge au joueur"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "D",
+      "explanation": "La simulation est une faute simple. Si elle se répète, l'arbitre peut donner un carton jaune à l'équipe.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.5",
+      "illustration": "illustrations/WP-47.svg",
+      "illustration_prompt_en": "No contact at all: white cap no. 6 throws his head back and arms up dramatically, faking a foul, while blue cap no. 2 is clearly a metre away with hands in the water."
+    },
+    {
+      "id": "WP-48",
+      "category": "Gardien",
+      "level": 1,
+      "question": "Dans sa box, le gardien bloque un tir à deux mains. Faute ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui, penalty"
+        },
+        {
+          "key": "B",
+          "text": "Non, c'est permis"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Le gardien peut jouer le ballon à deux mains dans sa zone des 6 m.",
+      "sanction": "Aucune",
+      "reference": "Art. 8.2.11.2",
+      "illustration": "illustrations/WP-48.svg",
+      "illustration_prompt_en": "The red-capped goalkeeper, in front of his goal, blocks a shot with both hands, dramatic splash."
+    },
+    {
+      "id": "WP-49",
+      "category": "Comportement",
+      "level": 1,
+      "question": "Le n°3 bleu envoie volontairement de l'eau au visage du n°7 blanc. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune à l'équipe"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Éclabousser intentionnellement le visage d'un adversaire est une faute d'exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.3",
+      "illustration": "illustrations/WP-49.svg",
+      "illustration_prompt_en": "Blue cap no. 3 deliberately sweeps his hand to splash water into the face of white cap no. 7, who flinches."
+    },
+    {
+      "id": "WP-50",
+      "category": "Duel",
+      "level": 3,
+      "question": "Le n°11 blanc, attaquant, nage entièrement sous l'eau pour aller se placer. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "A",
+      "explanation": "S'immerger complètement pour gagner une position est une faute simple. Si c'était un défenseur qui passait dessous pour gêner, ce serait une exclusion.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.12",
+      "illustration": "illustrations/WP-50.svg",
+      "illustration_prompt_en": "Underwater cross-section: attacker white cap no. 11 swims completely submerged, horizontally, to get to a better position; a blue defender treads water at the surface above."
+    },
+    {
+      "id": "WP-51",
+      "category": "Remises & temps",
+      "level": 2,
+      "question": "Le n°9 blanc, le mieux placé, tarde à jouer le coup franc qu'on vient d'accorder à son équipe. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Carton jaune à l'équipe"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Un coup franc doit être joué sans délai par le joueur le mieux placé. Le retarder est une faute simple.",
+      "sanction": "Coup franc pour l'autre équipe",
+      "reference": "Art. 12.8.1",
+      "illustration": "illustrations/WP-51.svg",
+      "illustration_prompt_en": "White cap no. 9 floats next to the ball after a whistle, holding it calmly and waiting instead of putting it into play; a blue defender watches impatiently."
+    },
+    {
+      "id": "WP-52",
+      "category": "Procédure",
+      "level": 3,
+      "question": "Le gardien avance avant le coup de sifflet, mais le tir de penalty est marqué. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "But accordé + exclusion du gardien"
+        },
+        {
+          "key": "B",
+          "text": "Le but compte"
+        },
+        {
+          "key": "C",
+          "text": "But refusé, gardien exclu"
+        },
+        {
+          "key": "D",
+          "text": "Penalty rejoué"
+        }
+      ],
+      "correct": "B",
+      "explanation": "La règle ne sanctionne le gardien que si le tir n'aboutit pas à un but. Si le penalty est marqué, le but est simplement accordé.",
+      "sanction": "But accordé",
+      "reference": "Art. 10.2.3.2 · 16.6",
+      "illustration": "illustrations/WP-52.svg",
+      "illustration_prompt_en": "Penalty: the red-capped goalkeeper lunges forward early, and the shot from white cap no. 9 flies past him into the net."
+    },
+    {
+      "id": "WP-53",
+      "category": "Duel",
+      "level": 2,
+      "question": "Le n°3 blanc pousse son coéquipier n°10 par en dessous pour qu'il sorte plus haut de l'eau. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Recevoir une aide physique d'un coéquipier pendant le jeu est une faute simple.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.6",
+      "illustration": "illustrations/WP-53.svg",
+      "illustration_prompt_en": "Underwater cross-section: white cap no. 3, below the surface, pushes his team-mate white cap no. 10 upward from underneath so he rises high out of the water with the ball."
+    },
+    {
+      "id": "WP-54",
+      "category": "Exclus & remplaçants",
+      "level": 2,
+      "question": "Exclu depuis 11 s, le n°6 bleu rentre alors que les blancs ont toujours le ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Rentrer avant la fin de l'exclusion est une entrée irrégulière : penalty. Le joueur ressort avant le tir et ne rentre qu'à la fin de son temps ou quand son équipe récupère le ballon.",
+      "sanction": "Penalty · il ressort",
+      "reference": "Art. 11.1.6.3",
+      "illustration": "illustrations/WP-54.svg",
+      "illustration_prompt_en": "Blue cap no. 6 swims back into play from the re-entry corner behind his goal while a white player still holds the ball in mid-pool."
+    },
+    {
+      "id": "WP-55",
+      "category": "Ballon",
+      "level": 2,
+      "question": "Hors de ses 6 m, le n°6 bleu bloque un tir à deux mains. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Bloquer ou tenter de bloquer un tir ou une passe à deux mains hors de ses 6 m est une faute d'exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.2",
+      "illustration": "illustrations/WP-55.svg",
+      "illustration_prompt_en": "Mid-pool, far from goal, blue cap no. 6 jumps up and blocks a shot with both hands raised together; white-capped shooter."
+    },
+    {
+      "id": "WP-56",
+      "category": "Comportement",
+      "level": 2,
+      "question": "Pendant le jeu, le n°6 bleu insulte l'arbitre. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion pour le match + penalty, remplaçant après 4 min"
+        },
+        {
+          "key": "C",
+          "text": "Carton jaune à l'équipe"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion pour le match, remplaçant à la 1re occasion"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Le langage inacceptable est une inconduite : exclusion pour le reste du match avec carton rouge, coup franc adverse. Un remplaçant entre à la première occasion de rentrée.",
+      "sanction": "Carton rouge · coup franc adverse",
+      "reference": "Art. 10.2.2.1 · 10.6",
+      "illustration": "illustrations/WP-56.svg",
+      "illustration_prompt_en": "During play, blue cap no. 6 shouts angrily at a referee standing on the deck, face furious, pointing."
+    },
+    {
+      "id": "WP-57",
+      "category": "Zone de but",
+      "level": 2,
+      "question": "Pendant le jeu, le n°4 bleu tire sur son propre but et le déplace. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Un gardien ou un défenseur qui tire, déplace ou fait tomber le but qu'il défend commet une faute de penalty.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.1.3",
+      "illustration": "illustrations/WP-57.svg",
+      "illustration_prompt_en": "During play, blue cap no. 4, in front of his own goal, grabs the post and drags the goal so it moves; a white attacker holds the ball ready to shoot."
+    },
+    {
+      "id": "WP-58",
+      "category": "Comportement",
+      "level": 3,
+      "question": "Juste après un but, pendant l'arrêt de jeu, le n°4 bleu frappe volontairement un adversaire. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion pour le match + penalty, remplaçant après 4 min"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion pour le match, pas de penalty, remplaçant après 4 min"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion pour le match, remplaçant à la 1re occasion"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion pour le match, remplaçant immédiat"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Une action violente pendant un arrêt de jeu entraîne l'exclusion pour le match, sans penalty : le jeu reprend normalement. Le remplaçant attend quand même 4 min de jeu effectif.",
+      "sanction": "Carton rouge · reprise normale · 4 min",
+      "reference": "Art. 10.8.3",
+      "illustration": "illustrations/WP-58.svg",
+      "illustration_prompt_en": "Just after a goal, players returning to their halves; blue cap no. 4 punches white cap no. 9 in the face."
+    },
+    {
+      "id": "WP-59",
+      "category": "Zone de but",
+      "level": 3,
+      "question": "Dans les 6 m, le n°4 bleu retient le n°9 blanc, mais un autre défenseur se trouve entre l'attaquant et le but. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Sans but probable (un défenseur est entre l'attaquant et le gardien), la faute n'est pas une faute de penalty. Retenir un attaquant qui n'a pas le ballon reste une exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 11.1.1.1 · 10.1.4",
+      "illustration": "illustrations/WP-59.svg",
+      "illustration_prompt_en": "In front of goal, blue cap no. 4 holds back white cap no. 9, who waits for a pass, while another blue defender (no. 7) is positioned between no. 9 and the goal."
+    },
+    {
+      "id": "WP-60",
+      "category": "Remises & temps",
+      "level": 3,
+      "question": "Le corner des blancs est joué depuis le repère des 4 m au lieu de celui des 2 m. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Remise en jeu pour la défense"
+        },
+        {
+          "key": "B",
+          "text": "Le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "On rejoue le corner, sans faute"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Un corner tiré au mauvais endroit est simplement rejoué au bon endroit, sans faute.",
+      "sanction": "Corner rejoué",
+      "reference": "Art. 14.4.1",
+      "illustration": "illustrations/WP-60.svg",
+      "illustration_prompt_en": "View from above the corner: a white-capped player takes a corner throw from the side of the pool, clearly well beyond the 2 m marker on the lane rope; other players in front of goal."
+    },
+    {
+      "id": "WP-61",
+      "category": "Zone de but",
+      "level": 1,
+      "question": "Le n°11 blanc attend dans la zone de but adverse, devant la ligne du ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "B",
+      "explanation": "C'est la règle des 2 m : un attaquant ne peut pas se trouver dans la zone de but adverse devant la ligne du ballon.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.8",
+      "illustration": "illustrations/WP-61.svg",
+      "illustration_prompt_en": "View from above the goal end: an attacker in white cap no. 11 waits directly in front of the opponent's goal, very close to the goal line, while the ball and the rest of the attack are much further out; red-capped goalkeeper in goal."
+    },
+    {
+      "id": "WP-62",
+      "category": "Duel",
+      "level": 1,
+      "question": "Le n°4 bleu retient le n°7 blanc, qui n'a pas le ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Retenir un adversaire qui ne tient pas le ballon (ou qui le dribble) est une faute d'exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.4",
+      "illustration": "illustrations/WP-62.svg",
+      "illustration_prompt_en": "Blue cap no. 4 holds back white cap no. 7 by the arm underwater; the ball floats freely a few metres ahead of no. 7, nobody holding it; half-underwater view."
+    },
+    {
+      "id": "WP-63",
+      "category": "Banc & officiels",
+      "level": 3,
+      "question": "Belgique : le joueur-coach se conduit mal sur le banc. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton jaune à l'équipe"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s"
+        },
+        {
+          "key": "C",
+          "text": "Carton rouge, et l'équipe ne peut plus demander de temps mort"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune au joueur-coach"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Le joueur-coach est d'abord joueur : il ne reçoit jamais de jaune. Une mauvaise conduite sur le banc lui vaut un rouge direct, et son équipe ne peut plus demander de temps mort.",
+      "sanction": "Carton rouge · plus de temps mort",
+      "reference": "FRBN 5",
+      "illustration": "illustrations/WP-63.svg",
+      "illustration_prompt_en": "Pool deck: a player-coach in a blue cap, sitting on the bench among the substitutes, shouts angrily at a referee."
+    },
+    {
+      "id": "WP-64",
+      "category": "Banc & officiels",
+      "level": 3,
+      "question": "Belgique : le kiné quitte sa chaise derrière le banc pour donner des consignes aux joueurs. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Il est exclu de la zone de compétition"
+        },
+        {
+          "key": "C",
+          "text": "Rien, c'est permis"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune au coach"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Médecins et kinés sont assis hors du banc. Ils ne donnent pas de consignes et ne vont au bord du bassin qu'en cas de blessure ou avec l'accord des arbitres. Sinon, ils sont exclus de la zone de compétition.",
+      "sanction": "Exclusion de la zone de compétition",
+      "reference": "FRBN 4",
+      "illustration": "illustrations/WP-64.svg",
+      "illustration_prompt_en": "Pool deck: a physiotherapist in a green polo leaves his chair behind the blue bench and walks to the pool edge, shouting instructions."
+    },
+    {
+      "id": "WP-65",
+      "category": "Banc & officiels",
+      "level": 1,
+      "question": "Le coach insulte l'arbitre. Il n'a encore reçu aucun carton. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton jaune à l'équipe"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Carton jaune au coach"
+        },
+        {
+          "key": "D",
+          "text": "Carton rouge direct"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Un langage inacceptable envers un officiel vaut toujours un carton rouge direct à l'entraîneur, même sans jaune préalable.",
+      "sanction": "Carton rouge (coach)",
+      "reference": "Art. 18.3.3.2",
+      "illustration": "illustrations/WP-65.svg",
+      "illustration_prompt_en": "Pool deck: the blue team's coach red-faced, shouting insults at a referee, finger pointed."
+    },
+    {
+      "id": "WP-66",
+      "category": "Duel",
+      "level": 1,
+      "question": "Le n°9 blanc s'accroche au poteau du but pour se reposer pendant le jeu. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "A",
+      "explanation": "S'accrocher aux poteaux, à leurs fixations ou aux bords du bassin, ou y prendre appui, est une faute simple.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.3",
+      "illustration": "illustrations/WP-66.svg",
+      "illustration_prompt_en": "White cap no. 9 hangs on to the white goal post with one hand, resting, during live play; other players compete for the ball in the background."
+    },
+    {
+      "id": "WP-67",
+      "category": "Comportement",
+      "level": 3,
+      "question": "En 2e période, l'arbitre constate qu'un joueur s'est enduit le corps d'huile. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion pour le match + penalty, remplaçant après 4 min"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "On fait retirer l'huile, sans sanction"
+        },
+        {
+          "key": "D",
+          "text": "Exclu pour le match, remplaçant immédiat"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Une graisse ou une huile constatée après le début du match entraîne l'exclusion du joueur pour le reste du match, avec remplacement immédiat. Avant le match, on la fait simplement retirer.",
+      "sanction": "Exclu pour le match · remplaçant immédiat",
+      "reference": "Art. 21.5.1.3",
+      "illustration": "illustrations/WP-67.svg",
+      "illustration_prompt_en": "A blue-capped player no. 12 glistening unnaturally with oil on his shoulders; a referee on the deck crouches and looks closely at him."
+    },
+    {
+      "id": "WP-68",
+      "category": "Gardien",
+      "level": 2,
+      "question": "Sorti de sa box, le gardien est attaqué et met le ballon sous l'eau. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Hors de sa zone des 6 m, le gardien est traité comme un joueur de champ : couler le ballon est une faute simple. Il perd aussi ses autres privilèges (deux mains, poing fermé, fond).",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.10 · 8.2.11",
+      "illustration": "illustrations/WP-68.svg",
+      "illustration_prompt_en": "The red-capped goalkeeper has come far out of his goal area into mid-pool; a white-capped attacker tackles him and the goalkeeper pushes the ball under water; half-underwater view, his goal visibly far behind him."
+    },
+    {
+      "id": "WP-69",
+      "category": "Duel",
+      "level": 2,
+      "question": "En pleine contre-attaque, le n°5 bleu accroche le porteur du ballon pour laisser sa défense se replacer. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "B",
+      "explanation": "C'est une faute tactique : une faute commise pour arrêter l'attaque adverse et non pour jouer le ballon. Elle est sanctionnée par une exclusion, même si le geste lui-même n'est qu'une faute simple.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.5",
+      "illustration": "illustrations/WP-69.svg",
+      "illustration_prompt_en": "Counter-attack: white cap no. 10 swims fast toward goal with the ball; blue cap no. 5 grabs him by the shoulder from the side to stop his run; other players still far behind."
+    },
+    {
+      "id": "WP-70",
+      "category": "Ballon",
+      "level": 2,
+      "question": "Sans être attaqué, le n°3 blanc lâche volontairement le ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Chandelle d'arbitre"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Abandonner délibérément le ballon est une faute simple, que l'adversaire puisse le récupérer ou non.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.4",
+      "illustration": "illustrations/WP-70.svg",
+      "illustration_prompt_en": "White cap no. 3, with no opponent near him, deliberately lets the ball drop from his hand into the water; a blue-capped player a few metres away watches."
+    },
+    {
+      "id": "WP-71",
+      "category": "Gardien",
+      "level": 1,
+      "question": "Dans sa box, le gardien repousse un tir poing fermé. Faute ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui"
+        },
+        {
+          "key": "B",
+          "text": "Non, c'est permis"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Dans sa zone des 6 m, le gardien peut jouer le ballon poing fermé et à deux mains.",
+      "sanction": "Aucune",
+      "reference": "Art. 8.2.11.1",
+      "illustration": "illustrations/WP-71.svg",
+      "illustration_prompt_en": "Close to his goal, the red-capped goalkeeper punches away a shot with a clenched fist, water spraying; white-capped shooter in the foreground."
+    },
+    {
+      "id": "WP-72",
+      "category": "Remises & temps",
+      "level": 1,
+      "question": "Le n°5 blanc quitte sa ligne de but avant le coup de sifflet de début de période. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Chandelle d'arbitre"
+        },
+        {
+          "key": "B",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "On recommence le départ, sans sanction"
+        }
+      ],
+      "correct": "B",
+      "explanation": "C'est un faux départ, donc une faute simple. Comme le ballon n'a pas encore été lâché, le coup franc se joue sur la ligne médiane.",
+      "sanction": "Coup franc adverse sur la ligne médiane",
+      "reference": "Art. 8.2.1 · 12.5.2",
+      "illustration": "illustrations/WP-72.svg",
+      "illustration_prompt_en": "Start of a period: six white-capped players lined up on their goal line, one player (white cap no. 5) has already surged forward ahead of the line before the whistle; the ball floats far away at the half-way line; a referee on the deck has the whistle near his mouth but not blown."
+    },
+    {
+      "id": "WP-73",
+      "category": "Remises & temps",
+      "level": 2,
+      "question": "Coup franc pour les blancs. Le n°4 bleu reste collé au tireur et lève le bras. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Pas de faute : le jeu continue"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Sur un coup franc, le défenseur doit se placer à au moins 1 m du ballon avant de lever le bras. Sinon, c'est une exclusion pour interférence.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.1.3 · 12.7",
+      "illustration": "illustrations/WP-73.svg",
+      "illustration_prompt_en": "Free throw for the white team: white cap no. 9 holds the ball up to restart; blue cap no. 4 stays right against him with an arm raised to block."
+    },
+    {
+      "id": "WP-74",
+      "category": "Exclus & remplaçants",
+      "level": 2,
+      "question": "Un joueur reçoit sa 3e faute personnelle sur une exclusion. Que se passe-t-il ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclu pour le match, remplaçant après 4 min"
+        },
+        {
+          "key": "B",
+          "text": "Exclu pour le match, remplaçant à la 1re occasion de rentrée"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion normale de 18 s"
+        },
+        {
+          "key": "D",
+          "text": "Exclu pour le match, sans remplaçant"
+        }
+      ],
+      "correct": "B",
+      "explanation": "La 3e faute personnelle exclut pour le reste du match. Quand la 3e faute est une exclusion, le remplaçant entre à la première occasion de rentrée (18 s, but, récupération…).",
+      "sanction": "Exclu pour le match",
+      "reference": "Art. 17.3 · 17.4.2",
+      "illustration": "illustrations/WP-74.svg",
+      "illustration_prompt_en": "Pool deck: the officials' table, a scorer writing on a match sheet; a blue-capped player swims toward the re-entry corner."
+    },
+    {
+      "id": "WP-75",
+      "category": "Exclus & remplaçants",
+      "level": 3,
+      "question": "Un remplaçant blanc entre dans l'eau sans son bonnet. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "Penalty"
+        },
+        {
+          "key": "D",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Entrer pendant le jeu sans bonnet compte comme une entrée irrégulière : faute de penalty, et le fautif sort avant le tir.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 21.4.7 · 11.1.6",
+      "illustration": "illustrations/WP-75.svg",
+      "illustration_prompt_en": "A white-team substitute dives into the water from the side without any cap on his head, hair visible, while other players wear caps."
+    },
+    {
+      "id": "WP-76",
+      "category": "Procédure",
+      "level": 3,
+      "question": "Un penalty est sifflé exactement à la fin de la période. Le tir touche la barre et revient. Que se passe-t-il ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Le ballon reste en jeu"
+        },
+        {
+          "key": "B",
+          "text": "Chandelle d'arbitre"
+        },
+        {
+          "key": "C",
+          "text": "Le ballon est mort, la période est finie"
+        },
+        {
+          "key": "D",
+          "text": "Le penalty est rejoué"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Un penalty sifflé à la fin d'une période est tiré, tout le monde sauf le tireur et le gardien étant sorti. Dès que le tir est effectué, le ballon est mort.",
+      "sanction": "Fin de période",
+      "reference": "Art. 16.8",
+      "illustration": "illustrations/WP-76.svg",
+      "illustration_prompt_en": "End of a period: a penalty shot hits the crossbar and bounces back; all other players have left the field to the side; only the shooter and the goalkeeper are in the water."
+    },
+    {
+      "id": "WP-77",
+      "category": "Banc & officiels",
+      "level": 1,
+      "question": "Le coach conteste une décision, sans être grossier. Que peut faire l'arbitre ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Penalty"
+        },
+        {
+          "key": "B",
+          "text": "Carton rouge au coach"
+        },
+        {
+          "key": "C",
+          "text": "Rien, c'est permis"
+        },
+        {
+          "key": "D",
+          "text": "Carton jaune au coach"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Contester les décisions sans langage inacceptable vaut un carton jaune à l'entraîneur principal.",
+      "sanction": "Carton jaune (coach)",
+      "reference": "Art. 18.2.3.2",
+      "illustration": "illustrations/WP-77.svg",
+      "illustration_prompt_en": "Pool deck: the blue team's coach standing in front of his bench, arms open in disbelief, calmly arguing with a referee."
+    },
+    {
+      "id": "WP-78",
+      "category": "Exclus & remplaçants",
+      "level": 3,
+      "question": "Après 3 min de jeu, le remplaçant d'un joueur exclu pour brutalité entre dans l'eau. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Rien, il pouvait entrer"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Après une action violente, le remplaçant doit attendre 4 min de jeu effectif. Entrer avant est une entrée irrégulière : penalty pour l'adversaire, et il doit ressortir.",
+      "sanction": "Penalty · il ressort jusqu'à la fin des 4 min",
+      "reference": "Art. 10.8.2.3 · 11.1.6.3",
+      "illustration": "illustrations/WP-78.svg",
+      "illustration_prompt_en": "A substitute in a blue cap no. 12 slips into the water from the re-entry corner behind his goal line while play continues at the other end."
+    },
+    {
+      "id": "WP-79",
+      "category": "Procédure",
+      "level": 3,
+      "question": "Penalty accordé aux blancs dans la dernière minute du match. Quel choix a leur coach ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Aucun, le penalty est obligatoire"
+        },
+        {
+          "key": "B",
+          "text": "Choisir le tireur adverse"
+        },
+        {
+          "key": "C",
+          "text": "Garder le ballon : coup franc à mi-terrain avec 28 s"
+        },
+        {
+          "key": "D",
+          "text": "Retarder le tir jusqu'au temps mort"
+        }
+      ],
+      "correct": "C",
+      "explanation": "Dans la dernière minute, le coach peut renoncer au penalty et garder le ballon : le jeu reprend par un coup franc sur ou derrière la ligne médiane, avec une possession de 28 s.",
+      "sanction": "Option coup franc + 28 s",
+      "reference": "Art. 16.9",
+      "illustration": "illustrations/WP-79.svg",
+      "illustration_prompt_en": "Late in the match, white cap no. 9 holds the ball on the 5 m line before a penalty; the white team's coach on the deck looks at the referee."
+    },
+    {
+      "id": "WP-80",
+      "category": "Banc & officiels",
+      "level": 3,
+      "question": "Les bleus ont le ballon. Leur coach s'avance le long du bassin jusqu'à 4 m de son propre but. Faute ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Oui, carton jaune"
+        },
+        {
+          "key": "B",
+          "text": "Non, c'est permis"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Quand son équipe a le ballon, l'entraîneur principal peut aller jusqu'à sa ligne des 6 m défensive. À 4 m de son but, il reste dans la zone autorisée. Au-delà des 6 m, ce serait un jaune.",
+      "sanction": "Aucune",
+      "reference": "Art. 2.4.2.1 · 18.2.3.3",
+      "illustration": "illustrations/WP-80.svg",
+      "illustration_prompt_en": "Pool deck seen from above the side: the blue team's coach walks along the edge from the bench toward his own end of the pool while his team attacks at the other end."
+    },
+    {
+      "id": "WP-81",
+      "category": "Duel",
+      "level": 1,
+      "question": "Le n°4 bleu nage sur le dos et les épaules du n°7 blanc. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "C",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Nager ou grimper sur les épaules, le dos ou les jambes d'un adversaire est une faute d'exclusion.",
+      "sanction": "Exclusion de 18 s + coup franc adverse",
+      "reference": "Art. 10.1.4.3.1",
+      "illustration": "illustrations/WP-81.svg",
+      "illustration_prompt_en": "Blue cap no. 4 climbs and swims onto the back and shoulders of white cap no. 7, pushing him down; the ball floats free nearby."
+    },
+    {
+      "id": "WP-82",
+      "category": "Zone de but",
+      "level": 3,
+      "question": "Dans sa box, le gardien est attaqué par un attaquant seul face au but et coule le ballon pour l'empêcher de tirer. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "B",
+          "text": "Penalty"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Faute simple : coup franc adverse"
+        }
+      ],
+      "correct": "B",
+      "explanation": "Dans les 6 m, couler le ballon quand on est attaqué alors qu'un but était probable est une faute de penalty.",
+      "sanction": "Penalty · 1 faute personnelle",
+      "reference": "Art. 11.1.1.2",
+      "illustration": "illustrations/WP-82.svg",
+      "illustration_prompt_en": "Right in front of his goal, the red-capped goalkeeper is tackled by a lone white-capped attacker and pushes the ball under the water to stop him shooting; half-underwater view."
+    },
+    {
+      "id": "WP-83",
+      "category": "Banc & officiels",
+      "level": 3,
+      "question": "Les bleus ont le ballon et ont déjà pris leurs 2 temps morts. Leur coach en demande un 3e. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Coup franc aux blancs sur la ligne médiane"
+        },
+        {
+          "key": "B",
+          "text": "Temps mort accordé"
+        },
+        {
+          "key": "C",
+          "text": "Carton jaune au coach"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Un temps mort de trop demandé par l'équipe en possession donne un coup franc à l'adversaire, sur ou derrière la ligne médiane. Ce n'est un penalty que si l'équipe n'a pas le ballon.",
+      "sanction": "Coup franc adverse à mi-terrain",
+      "reference": "Art. 5.8.2.1",
+      "illustration": "illustrations/WP-83.svg",
+      "illustration_prompt_en": "Pool deck: the blue team's coach forms a 'T' with his hands; blue players in the water have the ball."
+    },
+    {
+      "id": "WP-84",
+      "category": "Banc & officiels",
+      "level": 2,
+      "question": "Le coach bleu demande un temps mort alors que ce sont les blancs qui ont le ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Carton jaune au coach"
+        },
+        {
+          "key": "B",
+          "text": "Temps mort accordé"
+        },
+        {
+          "key": "C",
+          "text": "Coup franc aux blancs"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "D",
+      "explanation": "Un temps mort demandé par l'équipe qui n'a pas le ballon donne un penalty à l'adversaire. Son équipe perd aussi un temps mort s'il lui en restait. Aucune faute personnelle n'est inscrite.",
+      "sanction": "Penalty · temps mort perdu",
+      "reference": "Art. 5.8.1 · 11.1.4",
+      "illustration": "illustrations/WP-84.svg",
+      "illustration_prompt_en": "Pool deck: the blue team's coach stands in front of the bench forming a 'T' with his hands while a white player holds the ball in the water."
+    },
+    {
+      "id": "WP-85",
+      "category": "Exclus & remplaçants",
+      "level": 2,
+      "question": "Le n°6 bleu est exclu depuis 7 s quand son équipe récupère le ballon. Quand peut-il rentrer ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Après les 18 s"
+        },
+        {
+          "key": "B",
+          "text": "Tout de suite, sur signal de l'arbitre"
+        },
+        {
+          "key": "C",
+          "text": "À la fin de la période"
+        },
+        {
+          "key": "D",
+          "text": "Au prochain but"
+        }
+      ],
+      "correct": "B",
+      "explanation": "L'exclu rentre à la première des occasions : 18 s écoulées, but marqué, son équipe récupère le ballon, ou elle obtient un coup franc, une remise ou un penalty.",
+      "sanction": "Rentrée immédiate sur signal",
+      "reference": "Art. 10.5.2.3",
+      "illustration": "illustrations/WP-85.svg",
+      "illustration_prompt_en": "View from above: blue cap no. 6 waits in his team's re-entry corner behind his own goal line while his team-mate in blue regains the ball in mid-pool."
+    },
+    {
+      "id": "WP-86",
+      "category": "Duel",
+      "level": 2,
+      "question": "Le n°7 blanc repousse son défenseur pour prendre de l'élan vers le ballon. Décision ?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Faute simple : coup franc adverse"
+        },
+        {
+          "key": "B",
+          "text": "Pas de faute : le jeu continue"
+        },
+        {
+          "key": "C",
+          "text": "Exclusion de 18 s + coup franc adverse"
+        },
+        {
+          "key": "D",
+          "text": "Penalty"
+        }
+      ],
+      "correct": "A",
+      "explanation": "Pousser un adversaire ou prendre appui sur lui pour gagner de l'élan est une faute simple.",
+      "sanction": "Coup franc adverse",
+      "reference": "Art. 8.2.7",
+      "illustration": "illustrations/WP-86.svg",
+      "illustration_prompt_en": "White cap no. 7 shoves his blue-capped defender (no. 4) backwards with his arm to launch himself toward a floating ball."
+    }
+  ]
+}

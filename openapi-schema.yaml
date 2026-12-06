@@ -1692,6 +1692,8 @@ components:
         updated_at:
           type: string
           format: date-time
+        reference:
+          type: string
         translations:
           type: object
           additionalProperties:
@@ -1738,6 +1740,7 @@ components:
       - image_url
       - languages_complete
       - level
+      - reference
       - status
       - title
       - translations
@@ -1763,6 +1766,9 @@ components:
         code:
           type: string
           pattern: ^[A-Za-z0-9._-]{1,20}$
+        reference:
+          type: string
+          maxLength: 100
     CardListItem:
       type: object
       properties:
@@ -1826,6 +1832,9 @@ components:
         explanation:
           type: string
           maxLength: 20000
+        sanction:
+          type: string
+          maxLength: 2000
     CategoryIn:
       type: object
       properties:
@@ -1941,6 +1950,8 @@ components:
             type: string
         max_level:
           type: integer
+        code_digits:
+          type: integer
         name:
           type: object
           additionalProperties:
@@ -1960,6 +1971,7 @@ components:
           nullable: true
           readOnly: true
       required:
+      - code_digits
       - code_prefix
       - description
       - languages
@@ -2262,6 +2274,9 @@ components:
         code:
           type: string
           pattern: ^[A-Za-z0-9._-]{1,20}$
+        reference:
+          type: string
+          maxLength: 100
     PatchedCategoryIn:
       type: object
       properties:
@@ -2281,6 +2296,8 @@ components:
             type: string
             maxLength: 2
         max_level:
+          type: integer
+        code_digits:
           type: integer
         translations:
           type: object

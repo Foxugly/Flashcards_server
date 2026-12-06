@@ -11,7 +11,7 @@ from django.db import models
 from django.db.models import Q
 from parler.models import TranslatableModel, TranslatedFields
 
-ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 
 def card_image_path(instance: Flashcard, filename: str) -> str:
@@ -36,7 +36,13 @@ class Flashcard(TranslatableModel):
         related_name="cards",
     )
     level = models.PositiveSmallIntegerField(default=1)
-    image = models.ImageField(upload_to=card_image_path, blank=True, max_length=200)
+    #: FileField, not ImageField: SVG is accepted (checked by `images.clean_image`).
+    image = models.FileField(upload_to=card_image_path, blank=True, max_length=200)
+    #: SHA-256 of the file an import took the image from ("" otherwise): a re-run
+    #: skips an unchanged image and replaces it when the source file changes.
+    image_source_sha256 = models.CharField(max_length=64, blank=True, default="")
+    #: Rule reference (`Art. 17.4.1`), the same in every language.
+    reference = models.CharField(max_length=100, blank=True, default="")
     status = models.ForeignKey(
         "collections_app.CardStatus", on_delete=models.PROTECT, related_name="cards"
     )
@@ -59,6 +65,8 @@ class Flashcard(TranslatableModel):
         content=models.TextField(blank=True),
         #: Why the answer is right (shown after answering, in the player mode).
         explanation=models.TextField(blank=True),
+        #: What the referee does (shown with the answer).
+        sanction=models.TextField(blank=True),
     )
 
     class Meta:

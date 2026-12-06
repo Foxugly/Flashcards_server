@@ -37,6 +37,7 @@ class CardTextSerializer(serializers.Serializer[dict[str, Any]]):
     explanation = serializers.CharField(
         allow_blank=True, required=False, max_length=20000
     )
+    sanction = serializers.CharField(allow_blank=True, required=False, max_length=2000)
 
 
 class AnswerTextSerializer(serializers.Serializer[dict[str, Any]]):
@@ -57,6 +58,7 @@ class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     answers = AnswerInSerializer(many=True, required=False)
     active = serializers.BooleanField(required=False)
     code = serializers.RegexField(r"^[A-Za-z0-9._-]{1,20}$", required=False)
+    reference = serializers.CharField(max_length=100, allow_blank=True, required=False)
 
 
 class TransitionRequestSerializer(serializers.Serializer[dict[str, Any]]):
@@ -87,6 +89,7 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
         child=serializers.CharField(max_length=2), required=False
     )
     max_level = serializers.IntegerField(required=False)
+    code_digits = serializers.IntegerField(required=False)
     translations = _lang_map(NameTextSerializer())
 
 
@@ -202,6 +205,7 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     code_prefix = serializers.CharField()
     languages = serializers.ListField(child=serializers.CharField())
     max_level = serializers.IntegerField()
+    code_digits = serializers.IntegerField()
     name = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
@@ -276,6 +280,7 @@ class AnswerOutSerializer(serializers.Serializer[Any]):
 
 
 class CardDetailSerializer(CardListItemSerializer):
+    reference = serializers.CharField()
     translations = serializers.SerializerMethodField()
     answers = AnswerOutSerializer(many=True)
     image_url = serializers.SerializerMethodField()
@@ -294,6 +299,7 @@ class CardDetailSerializer(CardListItemSerializer):
                 "title": t.title,
                 "content": t.content,
                 "explanation": t.explanation,
+                "sanction": t.sanction,
             }
             for t in obj.translations.all()
         }
