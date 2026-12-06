@@ -157,7 +157,7 @@ if ($awsOk) {
     $fichier = Join-Path $dossier "flashcards-ssm.json"
     if (-not (Test-Path $fichier)) { New-Item -ItemType File -Path $fichier | Out-Null }
     icacls $fichier /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the permissions of $fichier: nothing written." }
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the permissions of ${fichier}: nothing written." }
     $parametres.GetEnumerator() | ForEach-Object {
         [ordered]@{ Name = "/flashcards/prod/$($_.Key)"; Type = $_.Value[0]; Value = $_.Value[1] }
     } | ConvertTo-Json | Set-Content -Path $fichier -Encoding utf8
