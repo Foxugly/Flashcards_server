@@ -29,12 +29,14 @@ def test_paginated_endpoints_declare_the_page_envelope() -> None:
     import yaml
 
     schema = yaml.safe_load(COMMITTED.read_text(encoding="utf-8"))
+    base = "/api/v1/collections/{slug}"
     for path, ref in [
-        ("/api/v1/collections/{slug}/cards/", "PaginatedCardListItemList"),
-        ("/api/v1/collections/{slug}/changelog/", "PaginatedChangeLogOutList"),
-        ("/api/v1/collections/{slug}/cards/{code}/changelog/", "PaginatedChangeLogOutList"),
+        (f"{base}/cards/", "PaginatedCardListItemList"),
+        (f"{base}/changelog/", "PaginatedChangeLogOutList"),
+        (f"{base}/cards/{{code}}/changelog/", "PaginatedChangeLogOutList"),
     ]:
-        body = schema["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
+        ok = schema["paths"][path]["get"]["responses"]["200"]
+        body = ok["content"]["application/json"]
         assert body["schema"]["$ref"].endswith(ref), path
         props = schema["components"]["schemas"][ref]["properties"]
         assert {"count", "next", "previous", "results"} <= set(props)
