@@ -32,6 +32,7 @@ from apps.accounts.serializers import (
     ResetConfirmSerializer,
 )
 from apps.accounts.throttles import EmailRateThrottle, RegisterRateThrottle
+from apps.accounts.turnstile import remote_ip, turnstile_enabled, verify_turnstile_token
 from apps.api_auth.serializers import ErrorSerializer
 
 User = get_user_model()
@@ -39,6 +40,19 @@ User = get_user_model()
 
 def _ok(detail: str, code: int = status.HTTP_200_OK) -> response.Response:
     return response.Response({"detail": detail}, status=code)
+
+
+def _captcha_refused(
+    request: Request, data: dict[str, Any]
+) -> response.Response | None:
+    """400 `captcha_failed` when Turnstile is on and the token does not verify."""
+    token = data.pop("turnstile_token", "")
+    if turnstile_enabled() and not verify_turnstile_token(token, remote_ip(request)):
+        return response.Response(
+            {"code": "captcha_failed", "detail": "The anti-robot check failed."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return None
 
 
 def _invalid_key() -> response.Response:
@@ -66,6 +80,8 @@ class RegisterView(_Anonymous):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
+        if (refused := _captcha_refused(request, data)) is not None:
+            return refused
         # Always hash: the response time must not depend on the email.
         hashed = make_password(data.pop("password"))
         user = User.objects.filter(email=data["email"]).first()
@@ -124,6 +140,10 @@ class ResendConfirmationView(_Anonymous):
     def post(self, request: Request) -> response.Response:
         serializer = EmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if (
+            refused := _captcha_refused(request, dict(serializer.validated_data))
+        ) is not None:
+            return refused
         email = serializer.validated_data["email"].strip().lower()
         user = User.objects.filter(
             email=email, email_confirmed=False, is_active=True
@@ -142,6 +162,10 @@ class PasswordResetView(_Anonymous):
     def post(self, request: Request) -> response.Response:
         serializer = EmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if (
+            refused := _captcha_refused(request, dict(serializer.validated_data))
+        ) is not None:
+            return refused
         email = serializer.validated_data["email"].strip().lower()
         user = User.objects.filter(email=email, is_active=True).first()
         if user is not None:

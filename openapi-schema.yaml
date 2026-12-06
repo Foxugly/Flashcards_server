@@ -1712,6 +1712,10 @@ components:
           type: string
           format: email
           maxLength: 254
+        turnstile_token:
+          type: string
+          writeOnly: true
+          maxLength: 4096
       required:
       - email
     EmailIn:
@@ -2002,6 +2006,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/UiLanguageEnum'
           default: fr
+        turnstile_token:
+          type: string
+          writeOnly: true
+          maxLength: 4096
       required:
       - email
       - password
