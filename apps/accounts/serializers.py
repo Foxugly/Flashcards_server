@@ -4,9 +4,17 @@ from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+from rest_framework.exceptions import APIException
 
 from apps.accounts.models import UI_LANGUAGES
+
+
+class InvalidPassword(APIException):
+    status_code = 400
+    default_code = "invalid_password"
+    default_detail = "This password is not accepted."
 
 
 class RegisterSerializer(serializers.Serializer[dict[str, Any]]):
@@ -30,7 +38,11 @@ class RegisterSerializer(serializers.Serializer[dict[str, Any]]):
             first_name=attrs.get("first_name", ""),
             last_name=attrs.get("last_name", ""),
         )
-        validate_password(attrs["password"], user=candidate)
+        try:
+            validate_password(attrs["password"], user=candidate)
+        except DjangoValidationError as exc:
+            # A coded error, not non_field_errors: the SPA maps the code to the rules.
+            raise InvalidPassword(" ".join(exc.messages)) from exc
         return attrs
 
 
