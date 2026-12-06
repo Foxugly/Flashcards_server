@@ -446,27 +446,49 @@ def create_collection(
     *,
     slug: str,
     code_prefix: str,
-    owner_email: str,
     translations: dict[str, Any],
+    owner_email: str | None = None,
     languages: list[str] | None = None,
     max_level: int = 3,
 ) -> Collection:
-    """Superadmin only: a new collection, its owner and the default workflow."""
+    """A new collection, its owner and the default workflow (spec §11).
+
+    The superadmin may create for anyone and has no limit. Any other confirmed
+    account creates for itself, within `max_collections` (owned collections
+    are counted, under a row lock on the account so two requests cannot both
+    take the last place).
+    """
     from apps.collections_app.workflow import install_default_workflow
 
-    if not getattr(actor, "is_superuser", False):
-        raise forbidden("Only the superadmin creates collections.")
+    user_model = get_user_model()
+    if getattr(actor, "is_superuser", False):
+        owner = actor
+        if owner_email:
+            owner = user_model.objects.filter(
+                email=str(owner_email).strip().lower(),
+                email_confirmed=True,
+                is_active=True,
+            ).first()
+            if owner is None:
+                raise ServiceError(
+                    "user_not_found", "No confirmed account with this email."
+                )
+    else:
+        if not getattr(actor, "email_confirmed", False):
+            raise forbidden("Confirm your email address first.")
+        if owner_email and str(owner_email).strip().lower() != actor.email:
+            raise forbidden("You can only create a collection for yourself.")
+        owner = user_model.objects.select_for_update().get(pk=actor.pk)
+        owned = CollectionMember.objects.filter(
+            user=owner, role=CollectionMember.OWNER
+        ).count()
+        if owned >= owner.max_collections:
+            raise ServiceError(
+                "collection_limit_reached",
+                "You cannot own more collections: ask for a higher limit.",
+            )
     if Collection.objects.filter(slug=slug).exists():
         raise ServiceError("slug_taken", f"The slug {slug!r} is already used.")
-    owner = (
-        get_user_model()
-        .objects.filter(
-            email=str(owner_email).strip().lower(), email_confirmed=True, is_active=True
-        )
-        .first()
-    )
-    if owner is None:
-        raise ServiceError("user_not_found", "No confirmed account with this email.")
     collection = Collection(slug=slug, code_prefix=code_prefix, max_level=max_level)
     if languages is not None:
         collection.languages = list(languages)
@@ -488,6 +510,7 @@ def create_collection(
     CollectionMember.objects.create(
         collection=collection, user=owner, role=CollectionMember.OWNER
     )
+    # Owners need the second factor: their current sessions skipped it.
     revoke_refresh_tokens(owner.pk)
     install_default_workflow(collection)
     rec = ChangeRecorder(actor, collection)

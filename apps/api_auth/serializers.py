@@ -47,8 +47,21 @@ class UserSerializer(serializers.ModelSerializer[Any]):
             "is_superuser",
             "mfa_enabled",
             "memberships",
+            "max_collections",
+            "owned_collections",
         ]
-        read_only_fields = ["id", "email", "is_superuser", "mfa_enabled"]
+        read_only_fields = [
+            "id",
+            "email",
+            "is_superuser",
+            "mfa_enabled",
+            "max_collections",
+        ]
+
+    owned_collections = serializers.SerializerMethodField()
+
+    def get_owned_collections(self, user: Any) -> int:
+        return user.memberships.filter(role="owner").count() if user.pk else 0
 
     @extend_schema_field(MembershipSerializer(many=True))
     def get_memberships(self, user: Any) -> list[dict[str, Any]]:

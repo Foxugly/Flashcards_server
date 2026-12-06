@@ -76,7 +76,8 @@ class CollectionCreateSerializer(serializers.Serializer[dict[str, Any]]):
         child=serializers.ChoiceField(LANG_CODES), required=False
     )
     max_level = serializers.IntegerField(required=False, min_value=1, max_value=10)
-    owner_email = serializers.EmailField()
+    #: Superadmin only (another account as owner); others create for themselves.
+    owner_email = serializers.EmailField(required=False)
     translations = _lang_map(NameTextSerializer())
 
 

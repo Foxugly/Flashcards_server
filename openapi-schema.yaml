@@ -1678,7 +1678,6 @@ components:
             $ref: '#/components/schemas/NameText'
       required:
       - code_prefix
-      - owner_email
       - slug
     CollectionOut:
       type: object
@@ -2063,6 +2062,12 @@ components:
           items:
             $ref: '#/components/schemas/Membership'
           readOnly: true
+        max_collections:
+          type: integer
+          readOnly: true
+        owned_collections:
+          type: integer
+          readOnly: true
     RefreshRequest:
       type: object
       properties:
@@ -2305,12 +2310,20 @@ components:
           items:
             $ref: '#/components/schemas/Membership'
           readOnly: true
+        max_collections:
+          type: integer
+          readOnly: true
+        owned_collections:
+          type: integer
+          readOnly: true
       required:
       - email
       - id
       - is_superuser
+      - max_collections
       - memberships
       - mfa_enabled
+      - owned_collections
   securitySchemes:
     jwtAuth:
       type: http
