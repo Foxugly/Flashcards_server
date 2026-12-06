@@ -19,6 +19,9 @@ class RegisterSerializer(serializers.Serializer[dict[str, Any]]):
     ui_language = serializers.ChoiceField(
         choices=UI_LANGUAGES, required=False, default="fr"
     )
+    turnstile_token = serializers.CharField(
+        max_length=4096, required=False, allow_blank=True, write_only=True
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs["email"] = attrs["email"].strip().lower()
@@ -43,6 +46,9 @@ class ConfirmSerializer(KeySerializer):
 
 class EmailSerializer(serializers.Serializer[dict[str, Any]]):
     email = serializers.EmailField(max_length=254)
+    turnstile_token = serializers.CharField(
+        max_length=4096, required=False, allow_blank=True, write_only=True
+    )
 
 
 class ResetConfirmSerializer(KeySerializer):

@@ -193,6 +193,8 @@ GRAPH_TENANT_ID = _env("GRAPH_TENANT_ID")
 GRAPH_CLIENT_ID = _env("GRAPH_CLIENT_ID")
 GRAPH_CLIENT_SECRET = _env("GRAPH_CLIENT_SECRET")
 GRAPH_SENDER = _env("GRAPH_SENDER", DEFAULT_FROM_EMAIL)
+#: Cloudflare Turnstile secret (register / password reset / resend). Empty = off.
+TURNSTILE_SECRET_KEY = _env("TURNSTILE_SECRET_KEY")
 #: Send account mails on a background thread (no timing hint about accounts).
 FLASHCARDS_MAIL_ASYNC = _env_bool("FLASHCARDS_MAIL_ASYNC", True)
 
