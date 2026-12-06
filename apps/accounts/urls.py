@@ -4,6 +4,7 @@ from apps.accounts import views
 
 urlpatterns = [
     path("register/", views.RegisterView.as_view(), name="auth-register"),
+    path("me/deactivate/", views.DeactivateView.as_view(), name="auth-deactivate"),
     path("confirm/", views.ConfirmEmailView.as_view(), name="auth-confirm"),
     path("resend/", views.ResendConfirmationView.as_view(), name="auth-resend"),
     path(

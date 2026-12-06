@@ -14,7 +14,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from drf_spectacular.utils import extend_schema
-from rest_framework import permissions, response, status
+from rest_framework import permissions, response, serializers, status
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
@@ -31,7 +31,12 @@ from apps.accounts.serializers import (
     RegisterSerializer,
     ResetConfirmSerializer,
 )
-from apps.accounts.throttles import EmailRateThrottle, RegisterRateThrottle
+from apps.accounts.services import deactivate_account
+from apps.accounts.throttles import (
+    DeactivateRateThrottle,
+    EmailRateThrottle,
+    RegisterRateThrottle,
+)
 from apps.accounts.turnstile import remote_ip, turnstile_enabled, verify_turnstile_token
 from apps.api_auth.serializers import ErrorSerializer
 
@@ -200,3 +205,24 @@ class PasswordResetConfirmView(_Anonymous):
         # The pre_save receiver (api_auth.sessions) revokes every refresh token.
         user.save(update_fields=["password", "email_confirmed"])
         return _ok("Password changed.")
+
+
+class DeactivateSerializer(serializers.Serializer[dict[str, Any]]):
+    current_password = serializers.CharField(max_length=128, trim_whitespace=False)
+
+
+class DeactivateView(APIView):
+    """The signed-in account deactivates itself (email and name are kept)."""
+
+    throttle_classes = [DeactivateRateThrottle]
+
+    @extend_schema(
+        operation_id="auth_me_deactivate",
+        request=DeactivateSerializer,
+        responses={204: None, 400: ErrorSerializer},
+    )
+    def post(self, request: Request) -> response.Response:
+        serializer = DeactivateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        deactivate_account(request.user, serializer.validated_data["current_password"])
+        return response.Response(status=status.HTTP_204_NO_CONTENT)
