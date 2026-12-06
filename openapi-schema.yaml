@@ -1484,7 +1484,7 @@ components:
           type: boolean
         code:
           type: string
-          maxLength: 20
+          pattern: ^[A-Za-z0-9._-]{1,20}$
     CardListItem:
       type: object
       properties:
@@ -1888,7 +1888,7 @@ components:
           type: boolean
         code:
           type: string
-          maxLength: 20
+          pattern: ^[A-Za-z0-9._-]{1,20}$
     PatchedCategoryIn:
       type: object
       properties:
@@ -1933,7 +1933,7 @@ components:
         translations:
           type: object
           additionalProperties:
-            $ref: '#/components/schemas/LabelText'
+            $ref: '#/components/schemas/StatusName'
     PatchedTransitionIn:
       type: object
       properties:
@@ -2057,7 +2057,13 @@ components:
         translations:
           type: object
           additionalProperties:
-            $ref: '#/components/schemas/LabelText'
+            $ref: '#/components/schemas/StatusName'
+    StatusName:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
     StatusOut:
       type: object
       properties:

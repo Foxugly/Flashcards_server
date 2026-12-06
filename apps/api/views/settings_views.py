@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
@@ -142,6 +143,7 @@ class StatusListView(CollectionView):
         request=StatusInSerializer,
         responses={201: StatusOutSerializer},
     )
+    @transaction.atomic  # create + set initial: all or nothing
     def post(self, request: Request, slug: str) -> Response:
         s = StatusInSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -178,6 +180,7 @@ class StatusDetailView(CollectionView):
         request=StatusInSerializer,
         responses=StatusOutSerializer,
     )
+    @transaction.atomic  # initial flag + other fields: all or nothing
     def patch(self, request: Request, slug: str, key: str) -> Response:
         s = StatusInSerializer(data=request.data)
         s.is_valid(raise_exception=True)

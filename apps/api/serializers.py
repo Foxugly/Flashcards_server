@@ -55,7 +55,7 @@ class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     translations = _lang_map(CardTextSerializer())
     answers = AnswerInSerializer(many=True, required=False)
     active = serializers.BooleanField(required=False)
-    code = serializers.CharField(max_length=20, required=False)
+    code = serializers.RegexField(r"^[A-Za-z0-9._-]{1,20}$", required=False)
 
 
 class TransitionRequestSerializer(serializers.Serializer[dict[str, Any]]):
@@ -101,13 +101,17 @@ class CategoryInSerializer(serializers.Serializer[dict[str, Any]]):
     translations = _lang_map(LabelTextSerializer())
 
 
+class StatusNameSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=80, required=False, allow_blank=True)
+
+
 class StatusInSerializer(serializers.Serializer[dict[str, Any]]):
     key = serializers.SlugField(max_length=40, required=False)
     sort_order = serializers.IntegerField(min_value=0, required=False)
     color = serializers.RegexField(r"^#[0-9A-Fa-f]{6}$", required=False)
     allows_active = serializers.BooleanField(required=False)
     is_initial = serializers.BooleanField(required=False)
-    translations = _lang_map(LabelTextSerializer())
+    translations = _lang_map(StatusNameSerializer())
 
 
 class TransitionTextSerializer(serializers.Serializer[dict[str, Any]]):

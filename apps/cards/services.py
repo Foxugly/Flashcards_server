@@ -7,6 +7,7 @@ with one `ChangeRecorder`, flushed last: a refused write raises
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from django.db import transaction
@@ -39,6 +40,8 @@ __all__ = [
 ]
 
 CARD_TEXT_FIELDS = ("title", "content", "explanation")
+#: Card codes appear in URLs: keep them path-safe.
+CODE_RE = re.compile(r"[A-Za-z0-9._-]{1,20}")
 
 
 # --- helpers -----------------------------------------------------------------
@@ -260,8 +263,10 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
         if not is_owner(actor, collection):
             raise forbidden("Only the owner can change a card code.")
         code = str(data["code"]).strip()
-        if not code or len(code) > 20:
-            raise ServiceError("invalid_code", "A code has 1 to 20 characters.")
+        if not CODE_RE.fullmatch(code):
+            raise ServiceError(
+                "invalid_code", "A code has 1 to 20 letters, digits, '.', '_' or '-'."
+            )
         if (
             Flashcard.objects.filter(collection=collection, code=code)
             .exclude(pk=fresh.pk)
@@ -316,7 +321,10 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
             flashcard=fresh,
         )
         fresh.active = active
-    _check_publishable(fresh)
+    # Only when answers or activation change: a status made publishable later
+    # must not freeze the edits of its cards that have no correct answer yet.
+    if "answers" in data or data.get("active"):
+        _check_publishable(fresh)
     fresh.updated_by = actor
     fresh.save()
     rec.flush()
