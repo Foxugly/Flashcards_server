@@ -52,6 +52,9 @@ def test_register_existing_email_is_silent() -> None:
 def test_password_validators_apply() -> None:
     resp = _register(password="short-pwd12")
     assert resp.status_code == 400
+    # A coded error the SPA understands (prod 2026-12-06: it got non_field_errors
+    # and could only show « Une erreur est survenue »).
+    assert resp.json()["code"] == "invalid_password"
     assert not User.objects.exists()
 
 
