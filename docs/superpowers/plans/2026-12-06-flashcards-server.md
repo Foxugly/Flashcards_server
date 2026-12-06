@@ -205,3 +205,56 @@ the stdlib module name — the app is `apps.collections_app`, label `collections
 - [ ] **Step 1:** `CLAUDE.md` (layout, commands, conventions — Fleet's format) and `README.md` (dev setup, `.env` loading, `create_collection`, env vars). Re-enable nothing deploy-related yet.
 - [ ] **Step 2:** Full local run: `pytest -q`, `ruff check .`, `makemigrations --check --dry-run`, schema diff — all clean. Push `main`; check CI is green (`gh run watch`).
 - [ ] **Step 3:** Repo settings: vulnerability alerts + automated security fixes (`gh api -X PUT repos/Foxugly/Flashcards_server/vulnerability-alerts` then `/automated-security-fixes`), Dependabot secret `DEPENDABOT_AUTOMERGE_TOKEN` (**ask Renaud for the PAT value — never read it from elsewhere**), branch protection on `main` requiring `test` and `pip-audit` (admins exempt).
+
+---
+
+## Amendment 2026-12-06 — workflow replaces `validated` (spec §4bis)
+
+Supersedes every mention of `validated` above. Error codes `card_not_validated` →
+`card_not_publishable`, `validated_needs_correct_answer` → `status_needs_correct_answer`; new
+`transition_not_allowed` (403), `status_in_use`, `initial_status_required`.
+
+### Task 5b: Statuses and transitions
+
+**Files:** `apps/collections_app/models.py` (+ `CardStatus`, `StatusTransition`),
+`apps/collections_app/workflow.py`, migration. Test `tests/test_workflow_models.py`.
+
+**Interfaces — Produces:**
+- `CardStatus(TranslatableModel)`: `collection` FK (`related_name="statuses"`), `key` SlugField(40),
+  `sort_order`, `color` CharField(7, `^#[0-9A-Fa-f]{6}$`, default `#64748B`), `is_initial`,
+  `allows_active`; translated `name` (80). Constraints: unique (`collection`, `key`); partial
+  unique `collection` where `is_initial`.
+- `StatusTransition(TranslatableModel)`: `collection` FK (`related_name="transitions"`),
+  `from_status`/`to_status` FK CardStatus (CASCADE), `allowed_roles` (`owner`|`owner_moderator`,
+  default `owner_moderator`); translated `label` (80, blank). Constraints: unique
+  (`from_status`, `to_status`); CHECK from ≠ to.
+- `workflow.install_default_workflow(collection) -> None` (statuses + transitions of spec §4bis,
+  names in fr/nl/en); `workflow.initial_status(collection) -> CardStatus`;
+  `workflow.allowed_transitions(user, card) -> list[StatusTransition]`;
+  `workflow.can_take(user, transition) -> bool`.
+- `create_collection` command calls `install_default_workflow`.
+- Tests: defaults (3 statuses, 4 transitions, exactly one initial, only `validated` allows active,
+  names in nl/en), unique initial, from ≠ to, `can_take` matrix (owner/moderator/superuser ×
+  `owner`/`owner_moderator`).
+
+### Task 6 (amended)
+`Flashcard`: replace `validated` with `status` FK CardStatus (PROTECT) + `status_allows_active`
+(bool, synced by services); CHECK `NOT active OR status_allows_active`.
+
+### Task 8 (amended)
+- `create_card` puts the card in `initial_status`.
+- `transition_card(card, actor, to_key) -> Flashcard` applies spec §4bis rules; `update_card` no
+  longer accepts `validated`/`status` (status changes go through `transition_card` only).
+- `apps.collections_app.services`: `create_status`, `update_status` (renaming, colour, order,
+  `allows_active` — false ⇒ deactivate its active cards, logged), `delete_status`
+  (`status_in_use` / `initial_status_required`), `set_initial_status`, `create_transition`,
+  `update_transition`, `delete_transition` — owner only, all logged (`object_type="status"`).
+- `add_member` revokes the user's refresh tokens (security review).
+
+### Task 9 (amended)
+- Owner routes `GET/POST /collections/{slug}/statuses/`, `PATCH/DELETE …/statuses/{key}/`,
+  `GET/POST /collections/{slug}/transitions/`, `PATCH/DELETE …/transitions/{id}/` (GET: members).
+- `POST /collections/{slug}/cards/{code}/transition/` `{to: <key>}`.
+- Card list filter `status=<key>`; card payload `status: {key, name, color}` and
+  `available_transitions: [{id, to, label}]` for the caller.
+- Collection routes require `token_has_mfa` when `mfa_required(user)` → 403 `mfa_required`.
