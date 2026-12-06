@@ -129,3 +129,9 @@ def test_stranger_sees_nothing(env) -> None:
     stranger = make_user("s@x.be")
     assert client_for(stranger).get(BASE).status_code == 404
     assert client_for(stranger).get("/api/v1/transfers/incoming/").json() == []
+
+
+def test_incoming_list_needs_the_second_factor_for_members(env) -> None:
+    _, _, mod = env
+    resp = client_for(mod, mfa=False).get("/api/v1/transfers/incoming/")
+    assert resp.status_code == 403 and resp.json()["code"] == "mfa_required"

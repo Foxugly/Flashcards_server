@@ -8,8 +8,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.api.access import MfaRequired
 from apps.api.serializers import TransferOutSerializer, TransferProposeSerializer
 from apps.api.views.base import CollectionView
+from apps.api_auth.policy import mfa_required, token_has_mfa
 from apps.collections_app import services
 from apps.collections_app.models import OwnershipTransfer
 
@@ -76,5 +78,8 @@ class IncomingTransfersView(APIView):
         operation_id="transfers_incoming", responses=TransferOutSerializer(many=True)
     )
     def get(self, request: Request) -> Response:
+        # Same gate as the collection list: members must have passed TOTP.
+        if mfa_required(request.user) and not token_has_mfa(request):
+            raise MfaRequired()
         rows = _related().filter(to_user=request.user).order_by("created_at")
         return Response(TransferOutSerializer(rows, many=True).data)

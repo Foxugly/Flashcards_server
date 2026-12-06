@@ -3,6 +3,69 @@ info:
   title: Flashcards API
   version: 1.0.0
 paths:
+  /api/v1/admin/users/:
+    get:
+      operationId: admin_users_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Email contains
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAccountOutList'
+          description: ''
+  /api/v1/admin/users/{user_id}/:
+    patch:
+      operationId: admin_users_update
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAccountLimit'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAccountLimit'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAccountLimit'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOut'
+          description: ''
   /api/v1/auth/confirm/:
     post:
       operationId: auth_confirm
@@ -1479,6 +1542,35 @@ paths:
           description: ''
 components:
   schemas:
+    AccountOut:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email_confirmed:
+          type: boolean
+        is_superuser:
+          type: boolean
+        max_collections:
+          type: integer
+        owned_collections:
+          type: integer
+      required:
+      - email
+      - email_confirmed
+      - first_name
+      - id
+      - is_superuser
+      - last_name
+      - max_collections
+      - owned_collections
     AllowedRolesEnum:
       enum:
       - owner
@@ -2031,6 +2123,29 @@ components:
         description:
           type: string
           maxLength: 5000
+    PaginatedAccountOutList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountOut'
     PaginatedCardListItemList:
       type: object
       required:
@@ -2077,6 +2192,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ChangeLogOut'
+    PatchedAccountLimit:
+      type: object
+      properties:
+        max_collections:
+          type: integer
+          maximum: 1000
+          minimum: 0
     PatchedCardIn:
       type: object
       properties:
