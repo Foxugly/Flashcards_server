@@ -2722,11 +2722,11 @@ components:
         content:
           type: string
           default: ''
-          maxLength: 20000
+          maxLength: 5000
         explanation:
           type: string
           default: ''
-          maxLength: 20000
+          maxLength: 5000
         sanction:
           type: string
           default: ''

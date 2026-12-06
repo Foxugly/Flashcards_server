@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from apps.ai.client import AIBadOutput, call_json
+from apps.ai.client import call_json, tokens
 from apps.ai.models import AIUsage
 from apps.collections_app.models import Collection
 
@@ -75,23 +75,32 @@ def translate_card(
         "texts": {f: texts[f] for f in TEXT_FIELDS if (texts.get(f) or "").strip()},
         "answers": answers,
     }
-    data, response = call_json(
+
+    def record(response: Any, outcome: str) -> None:
+        tokens_in, tokens_out = tokens(response)
+        AIUsage.objects.create(
+            user=user,
+            collection=collection,
+            kind="translate_card",
+            model=getattr(response, "model", "") or "",
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
+            outcome=outcome,
+        )
+
+    data = call_json(
         system=system_prompt(collection, source, target),
         user="Card to translate:\n" + json.dumps(card, ensure_ascii=False),
         schema=SCHEMA,
+        # A card is a few hundred words at most (request caps in the view).
+        max_tokens=8000,
+        record=record,
+        check=lambda d: (
+            isinstance(d.get("answers"), list) and len(d["answers"]) == len(answers)
+        ),
     )
     out_texts = data.get("texts") or {}
-    out_answers = data.get("answers")
-    if not isinstance(out_answers, list) or len(out_answers) != len(answers):
-        raise AIBadOutput()
-    AIUsage.objects.create(
-        user=user,
-        collection=collection,
-        kind="translate_card",
-        model=getattr(response, "model", "") or "",
-        input_tokens=getattr(response.usage, "input_tokens", 0) or 0,
-        output_tokens=getattr(response.usage, "output_tokens", 0) or 0,
-    )
+    out_answers = data["answers"]
     return {
         # A field left empty in the source stays empty, whatever came back.
         "texts": {

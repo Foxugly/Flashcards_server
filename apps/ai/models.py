@@ -21,6 +21,8 @@ class AIUsage(models.Model):
     model = models.CharField(max_length=80)
     input_tokens = models.PositiveIntegerField(default=0)
     output_tokens = models.PositiveIntegerField(default=0)
+    #: ok / refused / max_tokens / bad_output: every billed call is recorded.
+    outcome = models.CharField(max_length=20, default="ok")
 
     class Meta:
         ordering = ["-at"]

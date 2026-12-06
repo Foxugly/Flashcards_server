@@ -165,3 +165,58 @@ def test_an_answer_count_mismatch_is_bad_output(env, fake) -> None:
     fake.reply = _message({**OUT, "answers": ["Ja"]})
     resp = client_for(owner).post(URL, BODY, format="json")
     assert resp.status_code == 502 and resp.json()["code"] == "ai_bad_output"
+
+
+# --- review fixes (2026-12-07) ----------------------------------------------
+
+
+def test_one_call_fits_in_the_worker_timeout(settings) -> None:
+    """gunicorn and nginx stop at 60 s: one attempt, well under it (no retries)."""
+    settings.ANTHROPIC_API_KEY = "k"
+    real = ai_client._client()
+    assert real.max_retries == 0
+    assert float(real.timeout) <= 45
+
+
+def test_gunicorn_has_threads_so_a_slow_call_does_not_take_a_worker() -> None:
+    from pathlib import Path
+
+    unit = (
+        Path(__file__).resolve().parent.parent
+        / "deploy/systemd/flashcards-gunicorn.service"
+    ).read_text()
+    assert "--threads" in unit
+
+
+def test_billed_failures_are_recorded_too(env, fake) -> None:
+    _, owner, _ = env
+    fake.reply = _message({**OUT, "answers": ["Ja"]})
+    client_for(owner).post(URL, BODY, format="json")
+    fake.reply = _message(OUT, stop="refusal")
+    client_for(owner).post(URL, BODY, format="json")
+    assert list(
+        AIUsage.objects.order_by("at", "pk").values_list("outcome", flat=True)
+    ) == [
+        "bad_output",
+        "refused",
+    ]
+
+
+def test_tokens_of_a_declined_attempt_are_counted(env, fake) -> None:
+    _, owner, _ = env
+    reply = _message(OUT)
+    reply.usage.iterations = [
+        SimpleNamespace(type="message", input_tokens=100, output_tokens=30),
+        SimpleNamespace(type="fallback_message", input_tokens=120, output_tokens=40),
+    ]
+    fake.reply = reply
+    client_for(owner).post(URL, BODY, format="json")
+    usage = AIUsage.objects.get()
+    assert (usage.input_tokens, usage.output_tokens, usage.outcome) == (220, 70, "ok")
+
+
+def test_long_texts_are_refused_before_calling_claude(env, fake) -> None:
+    _, owner, _ = env
+    body = {**BODY, "texts": {**BODY["texts"], "content": "x" * 5001}}
+    assert client_for(owner).post(URL, body, format="json").status_code == 400
+    assert not fake.calls

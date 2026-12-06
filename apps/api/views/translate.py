@@ -23,10 +23,10 @@ class TranslateTextsSerializer(serializers.Serializer[dict[str, Any]]):
         max_length=250, allow_blank=True, required=False, default=""
     )
     content = serializers.CharField(
-        max_length=20000, allow_blank=True, required=False, default=""
+        max_length=5000, allow_blank=True, required=False, default=""
     )
     explanation = serializers.CharField(
-        max_length=20000, allow_blank=True, required=False, default=""
+        max_length=5000, allow_blank=True, required=False, default=""
     )
     sanction = serializers.CharField(
         max_length=2000, allow_blank=True, required=False, default=""

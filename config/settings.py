@@ -210,7 +210,8 @@ FLASHCARDS_MAIL_ASYNC = _env_bool("FLASHCARDS_MAIL_ASYNC", True)
 ANTHROPIC_API_KEY = _env("ANTHROPIC_API_KEY")
 ANTHROPIC_MODEL = _env("ANTHROPIC_MODEL", "claude-opus-5-5")
 ANTHROPIC_EFFORT = _env("ANTHROPIC_EFFORT", "medium")
-ANTHROPIC_TIMEOUT_SECONDS = float(_env("ANTHROPIC_TIMEOUT_SECONDS", "90"))
+# One attempt, no retry: it must end well before gunicorn / nginx (60 s).
+ANTHROPIC_TIMEOUT_SECONDS = float(_env("ANTHROPIC_TIMEOUT_SECONDS", "40"))
 
 # Redis db 13 is Flashcards' (OPERATIONS.md §3.4): cache + throttle counters only.
 REDIS_URL = _env("REDIS_URL", "redis://127.0.0.1:6379/13")

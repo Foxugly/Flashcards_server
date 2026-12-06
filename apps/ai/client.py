@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import anthropic
@@ -47,14 +48,39 @@ def _client() -> Any:
     return anthropic.Anthropic(
         api_key=settings.ANTHROPIC_API_KEY,
         timeout=settings.ANTHROPIC_TIMEOUT_SECONDS,
-        max_retries=2,
+        # Retries would outlast the worker timeout: the user retries instead.
+        max_retries=0,
+    )
+
+
+def tokens(response: Any) -> tuple[int, int]:
+    """Input / output tokens, including a declined attempt before a fallback."""
+    usage = getattr(response, "usage", None)
+    iterations = getattr(usage, "iterations", None) or []
+    if iterations:
+        return (
+            sum(getattr(i, "input_tokens", 0) or 0 for i in iterations),
+            sum(getattr(i, "output_tokens", 0) or 0 for i in iterations),
+        )
+    return (
+        getattr(usage, "input_tokens", 0) or 0,
+        getattr(usage, "output_tokens", 0) or 0,
     )
 
 
 def call_json(
-    *, system: str, user: str, schema: dict[str, Any], max_tokens: int = 16000
-) -> tuple[dict[str, Any], Any]:
-    """One Messages call whose answer must match `schema`. Returns (data, response)."""
+    *,
+    system: str,
+    user: str,
+    schema: dict[str, Any],
+    max_tokens: int,
+    record: Callable[[Any, str], None],
+    check: Callable[[dict[str, Any]], bool] = lambda _data: True,
+) -> dict[str, Any]:
+    """One Messages call whose answer must match `schema` (and pass `check`).
+
+    `record(response, outcome)` runs once for every call Anthropic answered: it is
+    billed, whatever the outcome."""
     if not settings.ANTHROPIC_API_KEY:
         raise AINotConfigured()
     try:
@@ -77,14 +103,18 @@ def call_json(
         logger.warning("Claude call failed: %s", exc)
         raise AIUnavailable() from exc
     if response.stop_reason == "refusal":
+        record(response, "refused")
         raise AIRefused()
     if response.stop_reason == "max_tokens":
+        record(response, "max_tokens")
         raise AIBadOutput()
     text = next((b.text for b in response.content if b.type == "text"), "")
     try:
         data = json.loads(text)
-    except ValueError as exc:
-        raise AIBadOutput() from exc
-    if not isinstance(data, dict):
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not check(data):
+        record(response, "bad_output")
         raise AIBadOutput()
-    return data, response
+    record(response, "ok")
+    return data
