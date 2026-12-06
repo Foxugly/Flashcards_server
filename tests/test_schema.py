@@ -40,3 +40,13 @@ def test_paginated_endpoints_declare_the_page_envelope() -> None:
         assert body["schema"]["$ref"].endswith(ref), path
         props = schema["components"]["schemas"][ref]["properties"]
         assert {"count", "next", "previous", "results"} <= set(props)
+
+
+def test_transition_schemas_name_the_from_field() -> None:
+    import yaml
+
+    schema = yaml.safe_load(COMMITTED.read_text(encoding="utf-8"))
+    schemas = schema["components"]["schemas"]
+    assert {"from", "to"} <= set(schemas["TransitionOut"]["properties"])
+    assert "from_" not in schemas["TransitionOut"]["properties"]
+    assert {"from", "to"} <= set(schemas["TransitionIn"]["properties"])
