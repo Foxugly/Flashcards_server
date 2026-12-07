@@ -14,6 +14,7 @@ from apps.cards import services
 from apps.cards.models import Flashcard
 from apps.cards.services import ServiceError
 from apps.collections_app.models import Category
+from apps.collections_app.texts import texts
 from tests.factories import make_collection, make_member, make_user
 
 TR = {"fr": {"title": "Faute", "content": "Texte"}}
@@ -317,15 +318,15 @@ def test_image_replace_keeps_old_file(env) -> None:
 
 
 @pytest.mark.parametrize(
-    "upload",
+    ("upload", "code"),
     [
-        SimpleUploadedFile("x.png", b"not an image"),
-        "gif",
-        "huge_bytes",
-        "bomb",
+        (SimpleUploadedFile("x.png", b"not an image"), "invalid_image"),
+        ("gif", "image_format"),
+        ("huge_bytes", "image_too_large"),
+        ("bomb", "image_too_many_pixels"),
     ],
 )
-def test_invalid_images_rejected(env, settings, upload) -> None:
+def test_invalid_images_rejected(env, settings, upload, code) -> None:
     c, _, mod = env
     card = _new(c, mod)
     if upload == "gif":
@@ -336,9 +337,25 @@ def test_invalid_images_rejected(env, settings, upload) -> None:
     elif upload == "bomb":
         settings.FLASHCARDS_IMAGE_MAX_PIXELS = 15
         upload = _png(size=(4, 4))
-    assert _code(services.set_image, card, mod, upload) == "invalid_image"
+    assert _code(services.set_image, card, mod, upload) == code
     card.refresh_from_db()
     assert not card.image
+
+
+def test_png_with_large_text_chunk_accepted(env) -> None:
+    """Big compressed metadata (editors, AI tools) is dropped, not refused."""
+    from PIL import PngImagePlugin
+
+    c, _, mod = env
+    card = _new(c, mod)
+    info = PngImagePlugin.PngInfo()
+    info.add_text("Comment", "y" * 3_000_000, zip=True)
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(buf, "PNG", pnginfo=info)
+    services.set_image(card, mod, SimpleUploadedFile("x.png", buf.getvalue()))
+    card.refresh_from_db()
+    with Image.open(card.image) as img:
+        assert img.format == "PNG" and "Comment" not in img.info
 
 
 def test_image_exif_dropped(env) -> None:
@@ -364,3 +381,40 @@ def test_explanation_is_translated_and_logged(env) -> None:
     assert (row.language, row.before, row.after) == ("nl", "", "Omdat")
     card.refresh_from_db()
     assert card.safe_translation_getter("explanation", language_code="nl") == "Omdat"
+
+
+def test_clone_card_copies_texts_answers_image(env) -> None:
+    c, owner, mod = env
+    src = _new(c, mod, level=2, image_prompt="Un arbitre siffle.")
+    services.update_card(
+        src, mod, data={"translations": {"nl": {"title": "Fout", "content": "Tekst"}}}
+    )
+    services.set_image(src, mod, _png())
+    clone = services.clone_card(src, owner)
+    assert clone.code == "WP-002" and clone.pk != src.pk
+    assert clone.status.key == "draft" and clone.active is False
+    assert (clone.level, clone.image_prompt) == (2, "Un arbitre siffle.")
+    assert texts(clone, ("title", "content")) == texts(src, ("title", "content"))
+    assert [(a["is_correct"], a["text"]) for a in _answers(clone)] == [
+        (a["is_correct"], a["text"]) for a in _answers(src)
+    ]
+    assert clone.image and clone.image.name != src.image.name
+    with clone.image.open("rb") as a, src.image.open("rb") as b:
+        assert a.read() == b.read()
+    log = ChangeLog.objects.filter(flashcard_id=clone.pk).get()
+    assert log.after["cloned_from"] == "WP-001"
+
+
+def test_clone_card_needs_an_editor(env) -> None:
+    c, _, mod = env
+    src = _new(c, mod)
+    outsider = make_user("x@x.be")
+    assert _code(services.clone_card, src, outsider) in {"forbidden", "not_found"}
+    assert Flashcard.objects.count() == 1
+
+
+def _answers(card):
+    return [
+        {"is_correct": a.is_correct, "text": texts(a, ("text",))}
+        for a in card.answers.order_by("sort_order", "pk")
+    ]

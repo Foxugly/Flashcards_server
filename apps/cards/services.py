@@ -7,9 +7,11 @@ with one `ChangeRecorder`, flushed last: a refused write raises
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
@@ -281,6 +283,62 @@ def create_card(
     rec.created(card, _card_snapshot(card), object_type="flashcard", flashcard=card)
     rec.flush()
     return card
+
+
+@transaction.atomic
+def clone_card(card: Flashcard, actor: Any) -> Flashcard:
+    """A new card (next number, initial status, inactive) with the texts of every
+    language, the answers, category, level, illustration prompt and a copy of the
+    image. One « create » log row, which names the source card."""
+    collection = card.collection
+    _require_editor(actor, collection)
+    src = Flashcard.objects.select_related("collection").get(pk=card.pk)
+    number = assign_number(collection, None)
+    clone = Flashcard(
+        collection=collection,
+        number=number,
+        code=format_code(collection, number),
+        image_prompt=src.image_prompt,
+        category_id=src.category_id,
+        level=src.level,
+        status=initial_status(collection),
+        created_by=actor,
+        updated_by=actor,
+    )
+    if src.image:
+        with src.image.open("rb") as f:
+            name = os.path.basename(src.image.name)
+            clone.image.save(name, ContentFile(f.read(), name=name), save=False)
+    clone.save()
+    _write_texts(
+        clone,
+        CARD_TEXT_FIELDS,
+        texts(src, CARD_TEXT_FIELDS),
+        None,
+        object_type="flashcard",
+        card=clone,
+    )
+    _create_answers(
+        clone,
+        [
+            {
+                "is_correct": a.is_correct,
+                "sort_order": a.sort_order,
+                "translations": texts(a, ("text",)),
+            }
+            for a in src.answers.order_by("sort_order", "pk")
+        ],
+        None,
+    )
+    rec = ChangeRecorder(actor, collection)
+    snapshot = {
+        **_card_snapshot(clone),
+        "image": clone.image.name or None,
+        "cloned_from": src.code,
+    }
+    rec.created(clone, snapshot, object_type="flashcard", flashcard=clone)
+    rec.flush()
+    return clone
 
 
 @transaction.atomic

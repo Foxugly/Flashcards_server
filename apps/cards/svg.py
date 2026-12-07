@@ -8,6 +8,7 @@ declaration are dropped). nginx also serves /media/ with a sandbox CSP.
 
 from __future__ import annotations
 
+import codecs
 import re
 import xml.etree.ElementTree as ET  # noqa: S405 - only for serialising an already-safe tree
 
@@ -123,8 +124,10 @@ def _local_name(name: str) -> tuple[str | None, str]:
 
 
 def looks_like_svg(data: bytes) -> bool:
-    head = data[:512].lstrip().lower()
-    return head.startswith(b"<?xml") or head.startswith(b"<svg") or b"<svg" in head
+    """SVG is text starting with « < » (after a BOM / blanks). A binary image can
+    hold the bytes « <svg » by chance in its compressed data: it is not SVG."""
+    head = data[:512].removeprefix(codecs.BOM_UTF8).lstrip().lower()
+    return head.startswith(b"<") and b"<svg" in head
 
 
 def _check_depth(root: ET.Element) -> None:
