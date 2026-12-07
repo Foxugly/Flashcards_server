@@ -7,7 +7,7 @@ import threading
 from collections.abc import Callable
 
 from django.conf import settings
-from django.db import connections
+from django.db import close_old_connections, connection, connections
 
 LOGGER = logging.getLogger(__name__)
 
@@ -27,3 +27,11 @@ def spawn(name: str, job: Callable[[], None]) -> None:
             connections.close_all()
 
     threading.Thread(target=run, name=name, daemon=True).start()
+
+
+def refresh_connection() -> None:
+    """Between two long Claude calls of a background job: drop a connection the
+    database may have closed meanwhile. A no-op inside a transaction (a job run in
+    line, as in tests)."""
+    if not connection.in_atomic_block:
+        close_old_connections()

@@ -9,12 +9,12 @@ import logging
 from collections.abc import Iterator
 from typing import Any
 
-from django.db import close_old_connections
 from django.utils import timezone
 from pypdf import PdfReader, PdfWriter
 
 from apps.ai.client import call_text
 from apps.ai.usage import recorder
+from apps.references.jobs import refresh_connection
 from apps.references.models import ReferenceDocument
 
 LOGGER = logging.getLogger(__name__)
@@ -112,7 +112,7 @@ def convert(doc_id: int, data: bytes) -> None:
     )
     try:
         for first, last, chunk in pdf_chunks(data):
-            close_old_connections()
+            refresh_connection()
             if not converting.exists():
                 return  # deleted (or marked stale) meanwhile: stop paying for it
             parts.append(_chunk_markdown(doc, first, last, chunk))

@@ -8,7 +8,6 @@ import logging
 import re
 from typing import Any
 
-from django.db import close_old_connections
 from django.db.models import F
 from django.utils import timezone
 
@@ -17,6 +16,7 @@ from apps.ai.usage import recorder
 from apps.cards.models import Flashcard
 from apps.collections_app.permissions import can_edit, is_owner
 from apps.collections_app.texts import texts
+from apps.references.jobs import refresh_connection
 from apps.references.models import CardCheck, CheckRun, ReferenceDocument
 
 LOGGER = logging.getLogger(__name__)
@@ -224,7 +224,7 @@ def _run(run: CheckRun) -> None:
     )
     articles = corpus_articles("\n".join(d.markdown for d in documents))
     for card_id in run.card_ids:
-        close_old_connections()
+        refresh_connection()
         if not CheckRun.objects.filter(pk=run.pk, state=CheckRun.RUNNING).exists():
             return  # marked stale meanwhile: another run may have started
         # The person who launched it may have lost the right meanwhile: stop.
