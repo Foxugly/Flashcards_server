@@ -428,3 +428,13 @@ def test_an_error_does_not_hide_the_last_verdict(
     )
     assert body["check"] == "ok" and body["last_check"]["verdict"] == "ok"
     assert CardCheck.objects.filter(verdict="error").count() == 1
+
+
+def test_article_lookup_is_linear_on_hostile_text() -> None:
+    import time
+
+    hostile = (" " * 50_000 + "\n") * 20 + "#" * 100_000 + "*" * 100_000 + "x"
+    started = time.monotonic()
+    corpus_articles(hostile)
+    cited_articles("art " + "1, " * 50_000)
+    assert time.monotonic() - started < 2

@@ -22,21 +22,23 @@ from apps.references.models import CardCheck, CheckRun, ReferenceDocument
 LOGGER = logging.getLogger(__name__)
 
 LANGUAGE_NAMES = {"fr": "French", "nl": "Dutch", "en": "English"}
-NUMBER = r"\d+(?:\.\d+)*"
+#: Bounded on purpose: the documents are long, the patterns must stay linear.
+NUMBER = r"\d{1,4}(?:\.\d{1,4}){0,6}"
 #: `Art. 17.4.1`, `articles 17.4 et 17.5`, `Artikel 21.2`, `Art. WP 21.2`.
 ARTICLE = re.compile(
-    r"\bart(?:icles?|ikel(?:en)?|\.)?\s*(?:[a-z]{1,4}\s?)?"
-    rf"({NUMBER}(?:\s*(?:,|et|and|en|à|to|-|–)\s*{NUMBER})*)",
+    r"\bart(?:icles?|ikel(?:en)?|\.)?[ \t]{0,3}(?:[a-z]{1,4}[ \t]?)?"
+    rf"({NUMBER}(?:[ \t]{{0,3}}(?:,|et|and|en|à|to|-|–)[ \t]{{0,3}}{NUMBER}){{0,20}})",
     re.IGNORECASE,
 )
 #: In a document, an article is numbered at the start of a line (heading, list
-#: item, `Art. 5`, `WP 21.2`, `Règle 3`) or cited with an article marker.
+#: item, `Art. 5`, `WP 21.2`, `Règle 3`); matched line by line, after the line's
+#: Markdown decoration is stripped.
 LINE_ARTICLE = re.compile(
-    r"^[\s>*_-]*(?:#+\s*)?[*_]*"
-    r"(?:(?:art(?:icle|ikel)?|rule|r[èe]gle|regel|wp)\.?\s*)?"
-    rf"({NUMBER})(?![\d.]*\d)",
-    re.IGNORECASE | re.MULTILINE,
+    r"(?:(?:art(?:icle|ikel)?|rule|r[èe]gle|regel|wp)\.?[ \t]{0,3})?"
+    rf"({NUMBER})(?!\.?\d)",
+    re.IGNORECASE,
 )
+LINE_DECORATION = " \t>*_-#"
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -74,7 +76,12 @@ def cited_articles(text: str) -> list[str]:
 
 def corpus_articles(corpus: str) -> set[str]:
     """Every article number the documents define or cite (exact strings)."""
-    return set(LINE_ARTICLE.findall(corpus)) | set(cited_articles(corpus))
+    found = set(cited_articles(corpus))
+    for line in corpus.splitlines():
+        match = LINE_ARTICLE.match(line.lstrip(LINE_DECORATION))
+        if match:
+            found.add(match.group(1))
+    return found
 
 
 def article_exists(number: str, articles: set[str]) -> bool:
