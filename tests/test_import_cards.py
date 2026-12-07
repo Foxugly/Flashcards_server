@@ -14,6 +14,7 @@ from PIL import Image
 from apps.audit.models import ChangeLog
 from apps.cards import services
 from apps.cards.models import Flashcard
+from apps.cards.verso import merge_verso
 from apps.collections_app.models import Category
 from tests.factories import make_collection, make_member
 
@@ -86,9 +87,11 @@ def test_the_real_deck_imports_86_cards_exactly(env) -> None:
     for src in doc["cards"]:
         card = Flashcard.objects.get(collection=c, code=src["id"])
         assert _fr(card, "title") == src["question"]
-        assert _fr(card, "explanation") == src["explanation"]
-        assert _fr(card, "sanction") == src["sanction"]
-        assert card.reference == src["reference"]
+        # The back is one text: explanation, then « Sanction : … (Art. …) ».
+        assert _fr(card, "explanation") == merge_verso(
+            src["explanation"], src["sanction"], src["reference"], "fr"
+        )
+        assert src["explanation"].strip() in _fr(card, "explanation")
         assert card.level == src["level"]
         assert card.status.key == "draft" and not card.active
         assert (
@@ -148,9 +151,9 @@ def test_a_changed_source_gives_one_log_row_and_keeps_other_languages(
     rows = ChangeLog.objects.count()
     _run(_mini(tmp_path, sanction="Exclusion"))
     new = ChangeLog.objects.order_by("pk")[rows:]
-    assert [(r.field, r.language) for r in new] == [("sanction", "fr")]
+    assert [(r.field, r.language) for r in new] == [("explanation", "fr")]
     card.refresh_from_db()
-    assert _fr(card, "sanction") == "Exclusion"
+    assert _fr(card, "explanation").endswith("Sanction : Exclusion (Art. 1)")
     assert card.safe_translation_getter("title", language_code="nl") == "Vraag"
 
 

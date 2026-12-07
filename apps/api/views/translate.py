@@ -28,9 +28,6 @@ class TranslateTextsSerializer(serializers.Serializer[dict[str, Any]]):
     explanation = serializers.CharField(
         max_length=5000, allow_blank=True, required=False, default=""
     )
-    sanction = serializers.CharField(
-        max_length=2000, allow_blank=True, required=False, default=""
-    )
 
 
 class TranslateRequestSerializer(serializers.Serializer[dict[str, Any]]):
