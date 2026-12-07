@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.ai.client import call_json
 from apps.ai.usage import recorder
 from apps.cards.models import Flashcard
+from apps.collections_app.permissions import can_edit
 from apps.collections_app.texts import texts
 from apps.references.models import CardCheck, CheckRun, ReferenceDocument
 
@@ -159,22 +160,44 @@ def check_card(
     verdict = CardCheck.DOUBT if data["verdict"] == "doubt" or issues else CardCheck.OK
     moved = False
     if verdict == CardCheck.DOUBT:
-        moved = send_back_to_initial(card, run.created_by)
+        try:
+            moved = send_back_to_initial(card, run.created_by)
+        except Exception:  # noqa: BLE001 - the doubt is still recorded on the card
+            LOGGER.exception("could not send %s back to the initial status", card.code)
     return CardCheck.objects.create(
         run=run, card=card, verdict=verdict, issues=issues, moved_to_draft=moved
     )
 
 
 def run_checks(run_id: int) -> None:
+    """Check the run's cards one by one; the run always ends done or failed."""
     run = CheckRun.objects.select_related("collection", "created_by").get(pk=run_id)
+    try:
+        _run(run)
+    except Exception:
+        LOGGER.exception("check run %s failed", run.pk)
+        CheckRun.objects.filter(pk=run.pk).update(
+            state=CheckRun.FAILED, finished_at=timezone.now()
+        )
+        return
+    CheckRun.objects.filter(pk=run.pk).update(
+        state=CheckRun.DONE, finished_at=timezone.now(), heartbeat=timezone.now()
+    )
+
+
+def _run(run: CheckRun) -> None:
     documents = list(
         ReferenceDocument.objects.filter(
             collection=run.collection, state=ReferenceDocument.READY
         )
     )
-    cards = {c.pk: c for c in Flashcard.objects.filter(pk__in=run.card_ids)}
     for card_id in run.card_ids:
-        card = cards.get(card_id)
+        # The person who launched it may have lost the right meanwhile: stop.
+        author = type(run.created_by).objects.get(pk=run.created_by_id)
+        if not author.is_active or not can_edit(author, run.collection):
+            raise PermissionError("the author can no longer edit this collection")
+        # Re-read the card: it may have changed or been archived since the launch.
+        card = Flashcard.objects.filter(pk=card_id, archived_at__isnull=True).first()
         if card is None:
             continue
         check = check_card(run, card, documents)
@@ -182,6 +205,3 @@ def run_checks(run_id: int) -> None:
         CheckRun.objects.filter(pk=run.pk).update(
             done=F("done") + 1, heartbeat=timezone.now(), **{counter: F(counter) + 1}
         )
-    CheckRun.objects.filter(pk=run.pk).update(
-        state=CheckRun.DONE, finished_at=timezone.now(), heartbeat=timezone.now()
-    )

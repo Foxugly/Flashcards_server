@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+from collections.abc import Iterator
 from typing import Any
 
 from django.utils import timezone
@@ -21,6 +22,8 @@ LOGGER = logging.getLogger(__name__)
 PAGES_PER_CHUNK = 8
 MAX_PAGES = 600
 MAX_TOKENS = 32000
+#: The API takes PDFs of 32 MB at most; a chunk must stay well under it.
+MAX_CHUNK_BYTES = 20 * 1024 * 1024
 
 SYSTEM = """You transcribe a reference document (rules of a sport) into Markdown.
 Rules:
@@ -55,10 +58,10 @@ def pdf_pages(data: bytes) -> int:
 
 def pdf_chunks(
     data: bytes, size: int = PAGES_PER_CHUNK
-) -> list[tuple[int, int, bytes]]:
-    """[(first page, last page, PDF bytes)], pages counted from 1."""
+) -> Iterator[tuple[int, int, bytes]]:
+    """(first page, last page, PDF bytes), pages counted from 1; one chunk in memory
+    at a time."""
     reader = PdfReader(io.BytesIO(data))
-    out = []
     for start in range(0, len(reader.pages), size):
         writer = PdfWriter()
         end = min(start + size, len(reader.pages))
@@ -66,8 +69,10 @@ def pdf_chunks(
             writer.add_page(reader.pages[i])
         buf = io.BytesIO()
         writer.write(buf)
-        out.append((start + 1, end, buf.getvalue()))
-    return out
+        chunk = buf.getvalue()
+        if len(chunk) > MAX_CHUNK_BYTES:
+            raise DocumentError(f"Pages {start + 1}-{end} are too large to transcribe.")
+        yield start + 1, end, chunk
 
 
 def _chunk_markdown(doc: ReferenceDocument, first: int, last: int, data: bytes) -> str:

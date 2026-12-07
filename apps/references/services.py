@@ -162,7 +162,8 @@ def start_check(
     collection: Collection, actor: Any, *, codes: list[str] | None
 ) -> CheckRun:
     """Check some cards (`codes`, any editor) or every live card (owner)."""
-    if codes is None:
+    # A moderator checks one card at a time; several (or all) is the owner's call.
+    if codes is None or len(codes) != 1:
         _require_owner(actor, collection)
     elif not can_edit(actor, collection):
         raise forbidden()

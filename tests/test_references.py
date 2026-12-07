@@ -333,3 +333,44 @@ def test_a_failing_card_does_not_stop_the_run(
     run = CheckRun.objects.get()
     assert (run.state, run.errors) == ("done", 1)
     assert CardCheck.objects.get().verdict == "error"
+
+
+def test_a_moderator_checks_one_card_at_a_time(env, fake) -> None:
+    c, owner, mod = env
+    _ready_doc(c, owner)
+    a, b = _card(c, owner, "E"), _card(c, owner, "F")
+    resp = client_for(mod).post(CHECKS, {"codes": [a.code, b.code]}, format="json")
+    assert resp.status_code == 403
+
+
+def test_run_stops_when_its_author_loses_the_right(
+    env, fake, django_capture_on_commit_callbacks
+) -> None:
+    from apps.collections_app.models import CollectionMember
+    from apps.references.checker import run_checks
+
+    c, owner, mod = env
+    _ready_doc(c, owner)
+    card = _card(c, owner, "E")
+    run = CheckRun.objects.create(
+        collection=c, created_by=mod, card_ids=[card.pk], total=1
+    )
+    CollectionMember.objects.filter(user=mod).delete()
+    run_checks(run.pk)
+    run.refresh_from_db()
+    assert run.state == "failed" and not fake.calls
+
+
+def test_archived_cards_are_skipped(env, fake) -> None:
+    from apps.references.checker import run_checks
+
+    c, owner, _ = env
+    _ready_doc(c, owner)
+    card = _card(c, owner, "E")
+    run = CheckRun.objects.create(
+        collection=c, created_by=owner, card_ids=[card.pk], total=1
+    )
+    card_services.archive_card(card, owner)
+    run_checks(run.pk)
+    run.refresh_from_db()
+    assert (run.state, run.done) == ("done", 0) and not fake.calls
