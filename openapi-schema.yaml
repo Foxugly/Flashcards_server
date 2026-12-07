@@ -858,6 +858,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedChangeLogOutList'
           description: ''
+  /api/v1/collections/{slug}/cards/{code}/clone/:
+    post:
+      operationId: cards_clone
+      description: New card (next code, initial status, inactive) with the texts,
+        answers, category, level, illustration prompt and image of this one.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardDetail'
+          description: ''
   /api/v1/collections/{slug}/cards/{code}/image/:
     post:
       operationId: cards_image_upload

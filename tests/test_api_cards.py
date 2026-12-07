@@ -194,3 +194,14 @@ def test_archive_restore_routes(env) -> None:
 
 def test_unknown_card_is_404(env) -> None:
     assert env[3].get(BASE + "WP-999/").status_code == 404
+
+
+def test_clone_route(env) -> None:
+    _, _, _, client = env
+    _create(client)
+    resp = client.post(BASE + "WP-001/clone/")
+    assert resp.status_code == 201, resp.content
+    body = resp.json()
+    assert body["code"] == "WP-002"
+    assert body["translations"]["fr"]["title"] == "Faute"
+    assert client.post(BASE + "WP-999/clone/").status_code == 404

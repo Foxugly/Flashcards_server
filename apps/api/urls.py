@@ -42,5 +42,6 @@ urlpatterns = [
     path(CARD + "image/", cards.CardImageView.as_view()),
     path(CARD + "archive/", cards.CardArchiveView.as_view()),
     path(CARD + "restore/", cards.CardRestoreView.as_view()),
+    path(CARD + "clone/", cards.CardCloneView.as_view()),
     path(CARD + "changelog/", changelog.CardChangeLogView.as_view()),
 ]

@@ -269,3 +269,16 @@ class CardRestoreView(_CardView):
     def post(self, request: Request, slug: str, code: str) -> Response:
         card = services.restore_card(self.card(code), request.user)
         return Response(_detail(request, card.pk))
+
+
+class CardCloneView(_CardView):
+    @extend_schema(
+        operation_id="cards_clone",
+        request=None,
+        responses={201: CardDetailSerializer},
+        description="New card (next code, initial status, inactive) with the texts, "
+        "answers, category, level, illustration prompt and image of this one.",
+    )
+    def post(self, request: Request, slug: str, code: str) -> Response:
+        card = services.clone_card(self.card(code), request.user)
+        return Response(_detail(request, card.pk), status=status.HTTP_201_CREATED)

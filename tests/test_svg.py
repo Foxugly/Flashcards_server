@@ -8,6 +8,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.cards.images import clean_image
+from apps.cards.svg import looks_like_svg
 from apps.collections_app.errors import ServiceError
 
 DATA = (
@@ -84,3 +85,13 @@ def test_css_escapes_in_attributes_are_refused() -> None:
     body = b"<svg " + NS + b'><rect fill="\\75 rl(https://evil.example/x)"/></svg>'
     with pytest.raises(ServiceError):
         clean_image(_svg(body))
+
+
+def test_binary_image_containing_svg_bytes_is_not_svg() -> None:
+    """Compressed PNG data can hold « <svg » by chance (a real upload did)."""
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 200 + b"<SvG" + b"\x00" * 100
+    assert not looks_like_svg(png)
+    assert looks_like_svg(
+        b"\xef\xbb\xbf  <!-- c --><svg xmlns='http://www.w3.org/2000/svg'/>"
+    )
+    assert looks_like_svg(b"<!DOCTYPE svg><svg/>")
