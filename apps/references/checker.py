@@ -8,10 +8,11 @@ import logging
 import re
 from typing import Any
 
+from django.db import close_old_connections
 from django.db.models import F
 from django.utils import timezone
 
-from apps.ai.client import call_json
+from apps.ai.client import AINotConfigured, call_json
 from apps.ai.usage import recorder
 from apps.cards.models import Flashcard
 from apps.collections_app.permissions import can_edit, is_owner
@@ -21,9 +22,20 @@ from apps.references.models import CardCheck, CheckRun, ReferenceDocument
 LOGGER = logging.getLogger(__name__)
 
 LANGUAGE_NAMES = {"fr": "French", "nl": "Dutch", "en": "English"}
-#: `Art. 17.4.1`, `article 5`, `Artikel 21.2`, `Art. WP 21.2` -> the number.
+NUMBER = r"\d+(?:\.\d+)*"
+#: `Art. 17.4.1`, `articles 17.4 et 17.5`, `Artikel 21.2`, `Art. WP 21.2`.
 ARTICLE = re.compile(
-    r"\bart(?:icle|ikel)?\.?\s*(?:[a-z]{1,4}\s?)?(\d+(?:\.\d+)*)", re.IGNORECASE
+    r"\bart(?:icles?|ikel(?:en)?|\.)?\s*(?:[a-z]{1,4}\s?)?"
+    rf"({NUMBER}(?:\s*(?:,|et|and|en|à|to|-|–)\s*{NUMBER})*)",
+    re.IGNORECASE,
+)
+#: In a document, an article is numbered at the start of a line (heading, list
+#: item, `Art. 5`, `WP 21.2`, `Règle 3`) or cited with an article marker.
+LINE_ARTICLE = re.compile(
+    r"^[\s>*_-]*(?:#+\s*)?[*_]*"
+    r"(?:(?:art(?:icle|ikel)?|rule|r[èe]gle|regel|wp)\.?\s*)?"
+    rf"({NUMBER})(?![\d.]*\d)",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 SCHEMA: dict[str, Any] = {
@@ -54,13 +66,20 @@ SCHEMA: dict[str, Any] = {
 
 
 def cited_articles(text: str) -> list[str]:
-    return list(dict.fromkeys(ARTICLE.findall(text or "")))
+    numbers: list[str] = []
+    for group in ARTICLE.findall(text or ""):
+        numbers += re.findall(NUMBER, group)
+    return list(dict.fromkeys(numbers))
 
 
-def article_exists(number: str, corpus: str) -> bool:
-    """The exact number, not a longer one (17.4 is not found in 17.41 or 117.4)."""
-    pattern = rf"(?<![\d.]){re.escape(number)}(?!\.?\d)"
-    return re.search(pattern, corpus) is not None
+def corpus_articles(corpus: str) -> set[str]:
+    """Every article number the documents define or cite (exact strings)."""
+    return set(LINE_ARTICLE.findall(corpus)) | set(cited_articles(corpus))
+
+
+def article_exists(number: str, articles: set[str]) -> bool:
+    """Exactly that number: 17.4 is not 17.4.1, 17.41 or 117.4."""
+    return number in articles
 
 
 def _system(
@@ -113,11 +132,11 @@ def _card_payload(card: Flashcard) -> dict[str, Any]:
     }
 
 
-def _missing_articles(card: Flashcard, corpus: str) -> list[dict[str, str]]:
+def _missing_articles(card: Flashcard, articles: set[str]) -> list[dict[str, str]]:
     issues = []
     for lang, values in texts(card, ("explanation",)).items():
         for number in cited_articles(values["explanation"]):
-            if not article_exists(number, corpus):
+            if not article_exists(number, articles):
                 issues.append(
                     {
                         "language": lang,
@@ -131,12 +150,14 @@ def _missing_articles(card: Flashcard, corpus: str) -> list[dict[str, str]]:
 
 
 def check_card(
-    run: CheckRun, card: Flashcard, documents: list[ReferenceDocument]
+    run: CheckRun,
+    card: Flashcard,
+    documents: list[ReferenceDocument],
+    articles: set[str],
 ) -> CardCheck:
     from apps.cards.services import send_back_to_initial
 
-    corpus = "\n".join(d.markdown for d in documents)
-    issues = _missing_articles(card, corpus)
+    issues = _missing_articles(card, articles)
     try:
         data = call_json(
             system=_system(run.collection, documents),
@@ -147,6 +168,8 @@ def check_card(
             record=recorder(run.created_by, run.collection, "check_card"),
             background=True,
         )
+    except AINotConfigured:
+        raise  # every card would fail the same way: stop the run
     except Exception as exc:  # noqa: BLE001 - one card failing does not stop the run
         LOGGER.warning("check of %s failed: %s", card.code, exc)
         return CardCheck.objects.create(
@@ -176,11 +199,12 @@ def run_checks(run_id: int) -> None:
         _run(run)
     except Exception:
         LOGGER.exception("check run %s failed", run.pk)
-        CheckRun.objects.filter(pk=run.pk).update(
+        CheckRun.objects.filter(pk=run.pk, state=CheckRun.RUNNING).update(
             state=CheckRun.FAILED, finished_at=timezone.now()
         )
         return
-    CheckRun.objects.filter(pk=run.pk).update(
+    # Only a run still running ends done (one marked stale stays failed).
+    CheckRun.objects.filter(pk=run.pk, state=CheckRun.RUNNING).update(
         state=CheckRun.DONE, finished_at=timezone.now(), heartbeat=timezone.now()
     )
 
@@ -191,7 +215,11 @@ def _run(run: CheckRun) -> None:
             collection=run.collection, state=ReferenceDocument.READY
         )
     )
+    articles = corpus_articles("\n".join(d.markdown for d in documents))
     for card_id in run.card_ids:
+        close_old_connections()
+        if not CheckRun.objects.filter(pk=run.pk, state=CheckRun.RUNNING).exists():
+            return  # marked stale meanwhile: another run may have started
         # The person who launched it may have lost the right meanwhile: stop.
         author = type(run.created_by).objects.get(pk=run.created_by_id)
         # The launch rule again: one card = any editor, several = the owner.
@@ -205,8 +233,11 @@ def _run(run: CheckRun) -> None:
         # Re-read the card: it may have changed or been archived since the launch.
         card = Flashcard.objects.filter(pk=card_id, archived_at__isnull=True).first()
         if card is None:
+            CheckRun.objects.filter(pk=run.pk).update(
+                done=F("done") + 1, heartbeat=timezone.now()
+            )
             continue
-        check = check_card(run, card, documents)
+        check = check_card(run, card, documents, articles)
         counter = {"ok": "ok", "doubt": "doubts", "error": "errors"}[check.verdict]
         CheckRun.objects.filter(pk=run.pk).update(
             done=F("done") + 1, heartbeat=timezone.now(), **{counter: F(counter) + 1}

@@ -7,6 +7,8 @@ from datetime import timedelta
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Sum
+from django.db.models.functions import Length
 from django.utils import timezone
 
 from apps.audit.recorder import ChangeRecorder
@@ -21,6 +23,8 @@ from apps.references.models import CheckRun, ReferenceDocument
 MAX_UPLOAD = 30 * 1024 * 1024
 TITLE_MAX = 200
 MARKDOWN_MAX = 3_000_000
+#: Every ready document goes into each check (cached): it must fit Claude's context.
+CORPUS_MAX = 2_000_000
 #: A run or a conversion silent for this long died with its worker (deploy).
 STALE_AFTER = timedelta(minutes=20)
 
@@ -61,6 +65,8 @@ def add_document(
     """A PDF is transcribed to Markdown by Claude (background); a .md / .txt file is
     taken as it is. The uploaded file itself is not kept."""
     _require_owner(actor, collection)
+    # One upload at a time per collection (a double click must not bill twice).
+    Collection.objects.select_for_update().get(pk=collection.pk)
     title = _title(title)
     if language not in collection.languages:
         raise ServiceError(
@@ -74,10 +80,10 @@ def add_document(
         raise ServiceError("document_too_large", "A document is 30 MB at most.")
     data = upload.read()
     digest = hashlib.sha256(data).hexdigest()
-    if ReferenceDocument.objects.filter(
-        collection=collection, source_sha256=digest
-    ).exists():
+    same = ReferenceDocument.objects.filter(collection=collection, source_sha256=digest)
+    if same.exclude(state=ReferenceDocument.FAILED).exists():
         raise ServiceError("document_exists", "This file is already a document.")
+    same.delete()  # a failed attempt at the same file: try again
     doc = ReferenceDocument(
         collection=collection,
         title=title,
@@ -98,6 +104,8 @@ def add_document(
             raise ServiceError("invalid_document", "Text must be UTF-8.") from exc
         if len(doc.markdown) > MARKDOWN_MAX:
             raise ServiceError("document_too_large", "The text is too long.")
+        if not doc.markdown.strip():
+            raise ServiceError("invalid_document", "The file is empty.")
         doc.state = ReferenceDocument.READY
     doc.save()
     rec = ChangeRecorder(actor, collection)
@@ -169,11 +177,19 @@ def start_check(
         raise forbidden()
     Collection.objects.select_for_update().get(pk=collection.pk)
     mark_stale(collection)
-    if not ReferenceDocument.objects.filter(
+    ready = ReferenceDocument.objects.filter(
         collection=collection, state=ReferenceDocument.READY
-    ).exists():
+    )
+    if not ready.exists():
         raise ServiceError(
             "no_reference_documents", "Add a reference document first.", 409
+        )
+    size = ready.aggregate(n=Sum(Length("markdown")))["n"] or 0
+    if size > CORPUS_MAX:
+        raise ServiceError(
+            "documents_too_large",
+            "The reference documents are too long to be checked together.",
+            409,
         )
     if CheckRun.objects.filter(collection=collection, state=CheckRun.RUNNING).exists():
         raise ServiceError("check_running", "A check is already running.", 409)

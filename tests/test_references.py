@@ -18,7 +18,7 @@ from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
 from apps.cards.models import Flashcard
 from apps.collections_app.workflow import allowed_transitions
-from apps.references.checker import article_exists, cited_articles
+from apps.references.checker import article_exists, cited_articles, corpus_articles
 from apps.references.models import CardCheck, CheckRun, ReferenceDocument
 from tests.factories import client_for, make_collection, make_member
 
@@ -151,10 +151,15 @@ def test_cited_articles_and_strict_lookup() -> None:
         "21.2",
         "5",
     ]
-    assert article_exists("17.4.1", RULES)
-    assert not article_exists("17.4", "## 17.41")
-    assert not article_exists("17.4", "## 117.4")
-    assert not article_exists("17.4", "## 17.4.1")
+    assert cited_articles("Articles 17.4 et 17.5") == ["17.4", "17.5"]
+    articles = corpus_articles(RULES + "\n\nLe joueur nage 5 m.\n- 6.2 Les remplaçants")
+    assert article_exists("17.4.1", articles) and article_exists("21.2", articles)
+    assert article_exists("6.2", articles)
+    # A bare number in the text is not an article: « 5 m » does not make Art. 5.
+    assert not article_exists("5", articles)
+    for wrong in ("17.4", "17.41", "117.4", "17.4.1.2"):
+        assert not article_exists(wrong, articles)
+    assert article_exists("5", corpus_articles("Art.5 Durée du match"))
 
 
 # --- documents -------------------------------------------------------------------
@@ -373,7 +378,7 @@ def test_archived_cards_are_skipped(env, fake) -> None:
     card_services.archive_card(card, owner)
     run_checks(run.pk)
     run.refresh_from_db()
-    assert (run.state, run.done) == ("done", 0) and not fake.calls
+    assert (run.state, run.done, run.total) == ("done", 1, 1) and not fake.calls
 
 
 def test_bulk_run_stops_when_its_author_is_no_longer_owner(env, fake) -> None:
@@ -390,3 +395,36 @@ def test_bulk_run_stops_when_its_author_is_no_longer_owner(env, fake) -> None:
     run_checks(run.pk)
     run.refresh_from_db()
     assert run.state == "failed" and not fake.calls
+
+
+def test_empty_text_refused_and_failed_upload_can_be_retried(env, fake) -> None:
+    c, owner, _ = env
+    api = client_for(owner)
+    assert _upload(api, "a.md", b"  \n").json()["code"] == "invalid_document"
+    ReferenceDocument.objects.create(
+        collection=c, title="R", language="fr", source_name="r.md",
+        source_sha256=__import__("hashlib").sha256(b"x").hexdigest(),
+        state="failed", created_by=owner,
+    )  # fmt: skip
+    assert _upload(api, "r.md", b"x").status_code == 201
+    assert ReferenceDocument.objects.get().state == "ready"
+
+
+def test_an_error_does_not_hide_the_last_verdict(
+    env, fake, django_capture_on_commit_callbacks
+) -> None:
+    c, owner, _ = env
+    _ready_doc(c, owner)
+    card = _card(c, owner, "Exclu. (Art. 17.4.1)")
+    with django_capture_on_commit_callbacks(execute=True):
+        client_for(owner).post(CHECKS, {"codes": [card.code]}, format="json")
+    fake.fail = True
+    with django_capture_on_commit_callbacks(execute=True):
+        client_for(owner).post(CHECKS, {"codes": [card.code]}, format="json")
+    body = (
+        client_for(owner)
+        .get(f"/api/v1/collections/reglement-wp/cards/{card.code}/")
+        .json()
+    )
+    assert body["check"] == "ok" and body["last_check"]["verdict"] == "ok"
+    assert CardCheck.objects.filter(verdict="error").count() == 1

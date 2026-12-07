@@ -327,8 +327,12 @@ class CardDetailSerializer(CardListItemSerializer):
 
     @extend_schema_field(CardCheckSerializer(allow_null=True))
     def get_last_check(self, obj: Any) -> dict[str, Any] | None:
+        # An `error` (Claude unreachable) does not replace the last real verdict.
         check = (
-            obj.checks.select_related("run__created_by").order_by("-at", "-pk").first()
+            obj.checks.exclude(verdict="error")
+            .select_related("run__created_by")
+            .order_by("-at", "-pk")
+            .first()
         )
         return CardCheckSerializer(check).data if check else None
 

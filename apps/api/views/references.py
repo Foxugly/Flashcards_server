@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db.models.functions import Length
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
@@ -32,7 +33,8 @@ class DocumentOutSerializer(serializers.Serializer[Any]):
 
     def get_length(self, obj: Any) -> int:
         """Characters of Markdown."""
-        return len(obj.markdown)
+        length = getattr(obj, "markdown_length", None)
+        return len(obj.markdown) if length is None else length
 
 
 class DocumentDetailSerializer(DocumentOutSerializer):
@@ -87,7 +89,12 @@ class DocumentListView(_PostThrottled):
     )
     def get(self, request: Request, slug: str) -> Response:
         services.mark_stale(self.collection)
-        docs = ReferenceDocument.objects.filter(collection=self.collection)
+        # Polled while converting: never load the (big) Markdown for the list.
+        docs = (
+            ReferenceDocument.objects.filter(collection=self.collection)
+            .defer("markdown")
+            .annotate(markdown_length=Length("markdown"))
+        )
         return Response(DocumentOutSerializer(docs, many=True).data)
 
     @extend_schema(

@@ -35,7 +35,12 @@ class LogPages(Pages):
 
 
 def card_queryset() -> Any:
-    last_check = CardCheck.objects.filter(card=OuterRef("pk")).order_by("-at", "-pk")
+    # An `error` (Claude unreachable) does not replace the last real verdict.
+    last_check = (
+        CardCheck.objects.filter(card=OuterRef("pk"))
+        .exclude(verdict=CardCheck.ERROR)
+        .order_by("-at", "-pk")
+    )
     return (
         Flashcard.objects.select_related(
             "collection", "status", "created_by", "updated_by"

@@ -7,7 +7,7 @@ import threading
 from collections.abc import Callable
 
 from django.conf import settings
-from django.db import close_old_connections
+from django.db import connections
 
 LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +23,7 @@ def spawn(name: str, job: Callable[[], None]) -> None:
         except Exception:  # noqa: BLE001 - logged (and sent to Sentry)
             LOGGER.exception("%s failed", name)
         finally:
-            close_old_connections()
+            # A thread's connection is never reused by a request: close it.
+            connections.close_all()
 
     threading.Thread(target=run, name=name, daemon=True).start()

@@ -9,9 +9,9 @@ import logging
 from collections.abc import Iterator
 from typing import Any
 
+from django.db import close_old_connections
 from django.utils import timezone
 from pypdf import PdfReader, PdfWriter
-from pypdf.errors import PdfReadError
 
 from apps.ai.client import call_text
 from apps.ai.usage import recorder
@@ -49,7 +49,9 @@ def pdf_pages(data: bytes) -> int:
         if reader.is_encrypted:
             raise DocumentError("The PDF is encrypted.")
         pages = len(reader.pages)
-    except (PdfReadError, ValueError, OSError) as exc:
+    except Exception as exc:  # noqa: BLE001 - pypdf raises many kinds on bad files
+        if isinstance(exc, DocumentError):
+            raise
         raise DocumentError("The file is not a readable PDF.") from exc
     if not 1 <= pages <= MAX_PAGES:
         raise DocumentError(f"A PDF has 1 to {MAX_PAGES} pages.")
@@ -105,8 +107,14 @@ def convert(doc_id: int, data: bytes) -> None:
         pk=doc_id
     )
     parts: list[str] = []
+    converting = ReferenceDocument.objects.filter(
+        pk=doc.pk, state=ReferenceDocument.CONVERTING
+    )
     try:
         for first, last, chunk in pdf_chunks(data):
+            close_old_connections()
+            if not converting.exists():
+                return  # deleted (or marked stale) meanwhile: stop paying for it
             parts.append(_chunk_markdown(doc, first, last, chunk))
             ReferenceDocument.objects.filter(pk=doc.pk).update(
                 pages_done=last, updated_at=timezone.now()
@@ -114,11 +122,14 @@ def convert(doc_id: int, data: bytes) -> None:
     except Exception as exc:  # noqa: BLE001 - the document says why it failed
         LOGGER.warning("conversion of document %s failed: %s", doc.pk, exc)
         detail = getattr(exc, "detail", None) or "The conversion failed."
-        ReferenceDocument.objects.filter(pk=doc.pk).update(
-            state=ReferenceDocument.FAILED, error=str(detail)[:500]
+        converting.update(state=ReferenceDocument.FAILED, error=str(detail)[:500])
+        return
+    if not any(p.strip() for p in parts):
+        converting.update(
+            state=ReferenceDocument.FAILED, error="No text could be read from the file."
         )
         return
-    ReferenceDocument.objects.filter(pk=doc.pk).update(
+    converting.update(
         state=ReferenceDocument.READY,
         markdown="\n\n".join(p for p in parts if p),
         error="",

@@ -214,7 +214,7 @@ ANTHROPIC_EFFORT = _env("ANTHROPIC_EFFORT", "medium")
 # One attempt, no retry: it must end well before gunicorn / nginx (60 s).
 ANTHROPIC_TIMEOUT_SECONDS = float(_env("ANTHROPIC_TIMEOUT_SECONDS", "40"))
 ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS = float(
-    _env("ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS", "600")
+    _env("ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS", "300")
 )
 #: Document conversion and card checks run on a background thread (off in tests).
 FLASHCARDS_AI_ASYNC = _env_bool("FLASHCARDS_AI_ASYNC", True)
