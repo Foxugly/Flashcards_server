@@ -163,6 +163,7 @@ class CardListView(CollectionView):
             translations=data.get("translations", {}),
             answers=data.get("answers", []),
             reference=data.get("reference", ""),
+            image_prompt=data.get("image_prompt", ""),
         )
         return Response(_detail(request, card.pk), status=status.HTTP_201_CREATED)
 

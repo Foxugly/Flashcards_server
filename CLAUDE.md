@@ -52,6 +52,9 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   The deck is the source of truth for the reference-language texts, answers, category, level,
   reference and image; other languages, status and `active` are never touched; an unchanged
   card is not written (no log row). `data/**` is byte-exact (`-text`): never edit a deck text.
+- Illustration prompts (collection `image_guidelines` / `image_avoid`, card `image_prompt`, French):
+  `manage.py set_image_prompts data/image-prompts/reglement-wp.json --collection reglement-wp
+  --actor <owner email>` fills only empty fields (`--force` overwrites, `--dry-run` first).
 
 ## Ops (live since 2026-12-06)
 

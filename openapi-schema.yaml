@@ -1745,6 +1745,8 @@ components:
           format: date-time
         reference:
           type: string
+        image_prompt:
+          type: string
         translations:
           type: object
           additionalProperties:
@@ -1788,6 +1790,7 @@ components:
       - created_at
       - has_image
       - id
+      - image_prompt
       - image_url
       - languages_complete
       - level
@@ -1818,6 +1821,9 @@ components:
         reference:
           type: string
           maxLength: 100
+        image_prompt:
+          type: string
+          maxLength: 4000
     CardListItem:
       type: object
       properties:
@@ -2006,6 +2012,10 @@ components:
           type: integer
         last_number:
           type: integer
+        image_guidelines:
+          type: string
+        image_avoid:
+          type: string
         name:
           type: object
           additionalProperties:
@@ -2028,6 +2038,8 @@ components:
       - code_digits
       - code_prefix
       - description
+      - image_avoid
+      - image_guidelines
       - languages
       - last_number
       - max_level
@@ -2329,6 +2341,9 @@ components:
         reference:
           type: string
           maxLength: 100
+        image_prompt:
+          type: string
+          maxLength: 4000
     PatchedCategoryIn:
       type: object
       properties:
@@ -2354,6 +2369,12 @@ components:
         code_prefix:
           type: string
           maxLength: 10
+        image_guidelines:
+          type: string
+          maxLength: 6000
+        image_avoid:
+          type: string
+          maxLength: 2000
         translations:
           type: object
           additionalProperties:
