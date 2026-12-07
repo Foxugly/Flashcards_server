@@ -44,7 +44,14 @@ class AIBadOutput(APIException):
     default_detail = "The AI service returned an unusable answer. Please retry."
 
 
-def _client() -> Any:
+def _client(*, background: bool = False) -> Any:
+    if background:
+        # Off the request (background thread): long calls, a few retries.
+        return anthropic.Anthropic(
+            api_key=settings.ANTHROPIC_API_KEY,
+            timeout=settings.ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS,
+            max_retries=2,
+        )
     return anthropic.Anthropic(
         api_key=settings.ANTHROPIC_API_KEY,
         timeout=settings.ANTHROPIC_TIMEOUT_SECONDS,
@@ -68,14 +75,32 @@ def tokens(response: Any) -> tuple[int, int]:
     )
 
 
+def cache_tokens(response: Any) -> tuple[int, int]:
+    """Prompt-cache reads / writes (billed apart from `input_tokens`)."""
+    usage = getattr(response, "usage", None)
+    return (
+        getattr(usage, "cache_read_input_tokens", 0) or 0,
+        getattr(usage, "cache_creation_input_tokens", 0) or 0,
+    )
+
+
+def _errors(exc: Exception) -> APIException:
+    if isinstance(exc, anthropic.AuthenticationError):
+        logger.error("Claude authentication failed: %s", exc)
+        return AINotConfigured()
+    logger.warning("Claude call failed: %s", exc)
+    return AIUnavailable()
+
+
 def call_json(
     *,
-    system: str,
-    user: str,
+    system: str | list[dict[str, Any]],
+    user: str | list[dict[str, Any]],
     schema: dict[str, Any],
     max_tokens: int,
     record: Callable[[Any, str], None],
     check: Callable[[dict[str, Any]], bool] = lambda _data: True,
+    background: bool = False,
 ) -> dict[str, Any]:
     """One Messages call whose answer must match `schema` (and pass `check`).
 
@@ -84,7 +109,7 @@ def call_json(
     if not settings.ANTHROPIC_API_KEY:
         raise AINotConfigured()
     try:
-        response = _client().beta.messages.create(
+        response = _client(background=background).beta.messages.create(
             model=settings.ANTHROPIC_MODEL,
             max_tokens=max_tokens,
             betas=[FALLBACK_BETA],
@@ -96,12 +121,8 @@ def call_json(
             system=system,
             messages=[{"role": "user", "content": user}],
         )
-    except anthropic.AuthenticationError as exc:
-        logger.error("Claude authentication failed: %s", exc)
-        raise AINotConfigured() from exc
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
-        logger.warning("Claude call failed: %s", exc)
-        raise AIUnavailable() from exc
+        raise _errors(exc) from exc
     if response.stop_reason == "refusal":
         record(response, "refused")
         raise AIRefused()
@@ -118,3 +139,36 @@ def call_json(
         raise AIBadOutput()
     record(response, "ok")
     return data
+
+
+def call_text(
+    *,
+    system: str,
+    user: list[dict[str, Any]],
+    max_tokens: int,
+    record: Callable[[Any, str], None],
+) -> str:
+    """A long plain-text answer (streamed: no request timeout), off the request."""
+    if not settings.ANTHROPIC_API_KEY:
+        raise AINotConfigured()
+    try:
+        with _client(background=True).beta.messages.stream(
+            model=settings.ANTHROPIC_MODEL,
+            max_tokens=max_tokens,
+            betas=[FALLBACK_BETA],
+            fallbacks="default",
+            output_config={"effort": settings.ANTHROPIC_EFFORT},
+            system=system,
+            messages=[{"role": "user", "content": user}],
+        ) as stream:
+            response = stream.get_final_message()
+    except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
+        raise _errors(exc) from exc
+    if response.stop_reason == "refusal":
+        record(response, "refused")
+        raise AIRefused()
+    if response.stop_reason == "max_tokens":
+        record(response, "max_tokens")
+        raise AIBadOutput()
+    record(response, "ok")
+    return "".join(b.text for b in response.content if b.type == "text")

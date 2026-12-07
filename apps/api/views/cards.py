@@ -38,6 +38,12 @@ LIST_PARAMS = [
     ),
     OpenApiParameter("level", OpenApiTypes.INT, many=True, description="Repeat (OR)."),
     OpenApiParameter(
+        "check",
+        OpenApiTypes.STR,
+        many=True,
+        description="Latest reference check: ok, doubt, error or none; repeat (OR).",
+    ),
+    OpenApiParameter(
         "active", OpenApiTypes.BOOL, many=True, description="Both values = no filter."
     ),
     OpenApiParameter("archived", OpenApiTypes.BOOL, description="Default false."),
@@ -121,6 +127,11 @@ def filter_cards(request: Request, qs: Any) -> Any:
             ).exclude(title="")
             missing |= ~Exists(titled)
         qs = qs.filter(missing)
+    if checks := _values(request, "check"):
+        cond = Q(check_verdict__in=[c for c in checks if c != "none"])
+        if "none" in checks:
+            cond |= Q(check_verdict__isnull=True)
+        qs = qs.filter(cond)
     if q := request.query_params.get("q", "").strip():
         qs = qs.filter(
             Q(code__icontains=q) | Q(translations__title__icontains=q)

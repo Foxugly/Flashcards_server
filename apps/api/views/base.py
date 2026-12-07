@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Prefetch
+from django.db.models import OuterRef, Prefetch, Subquery
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from apps.api.access import collection_for
 from apps.cards.models import Answer, Flashcard
+from apps.references.models import CardCheck
 
 
 class CollectionView(APIView):
@@ -34,10 +35,23 @@ class LogPages(Pages):
 
 
 def card_queryset() -> Any:
-    return Flashcard.objects.select_related(
-        "collection", "status", "created_by", "updated_by"
-    ).prefetch_related(
-        "translations",
-        "status__translations",
-        Prefetch("answers", queryset=Answer.objects.prefetch_related("translations")),
+    # An `error` (Claude unreachable) does not replace the last real verdict.
+    last_check = (
+        CardCheck.objects.filter(card=OuterRef("pk"))
+        .exclude(verdict=CardCheck.ERROR)
+        .order_by("-at", "-pk")
+    )
+    return (
+        Flashcard.objects.select_related(
+            "collection", "status", "created_by", "updated_by"
+        )
+        .prefetch_related(
+            "translations",
+            "status__translations",
+            Prefetch(
+                "answers", queryset=Answer.objects.prefetch_related("translations")
+            ),
+        )
+        # The verdict of the latest reference check (ok / doubt / error), or None.
+        .annotate(check_verdict=Subquery(last_check.values("verdict")[:1]))
     )

@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.api",
     "apps.ai",
+    "apps.references",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -212,6 +213,11 @@ ANTHROPIC_MODEL = _env("ANTHROPIC_MODEL", "claude-opus-5-5")
 ANTHROPIC_EFFORT = _env("ANTHROPIC_EFFORT", "medium")
 # One attempt, no retry: it must end well before gunicorn / nginx (60 s).
 ANTHROPIC_TIMEOUT_SECONDS = float(_env("ANTHROPIC_TIMEOUT_SECONDS", "40"))
+ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS = float(
+    _env("ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS", "300")
+)
+#: Document conversion and card checks run on a background thread (off in tests).
+FLASHCARDS_AI_ASYNC = _env_bool("FLASHCARDS_AI_ASYNC", True)
 
 # Redis db 13 is Flashcards' (OPERATIONS.md §3.4): cache + throttle counters only.
 REDIS_URL = _env("REDIS_URL", "redis://127.0.0.1:6379/13")
@@ -270,6 +276,8 @@ REST_FRAMEWORK = {
         "deactivate": _env("THROTTLE_DEACTIVATE", "5/hour"),
         # Claude calls cost money: per user.
         "ai_translate": _env("THROTTLE_AI_TRANSLATE", "60/hour"),
+        "ai_convert": _env("THROTTLE_AI_CONVERT", "10/hour"),
+        "ai_check": _env("THROTTLE_AI_CHECK", "30/hour"),
     },
     # nginx is the single reverse proxy: trust only the last X-Forwarded-For
     # entry, never what the client put there itself.
@@ -285,6 +293,10 @@ SPECTACULAR_SETTINGS = {
     "SERVE_AUTHENTICATION": [
         "rest_framework_simplejwt.authentication.JWTAuthentication"
     ],
+    "ENUM_NAME_OVERRIDES": {
+        "DocumentStateEnum": "apps.references.models.ReferenceDocument.STATES",
+        "CheckRunStateEnum": "apps.references.models.CheckRun.STATES",
+    },
 }
 
 SIMPLE_JWT = {
