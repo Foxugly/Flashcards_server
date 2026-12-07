@@ -41,6 +41,7 @@ __all__ = [
 
 CARD_TEXT_FIELDS = ("title", "content", "explanation", "sanction")
 REFERENCE_MAX = 100
+IMAGE_PROMPT_MAX = 4000
 #: Card codes appear in URLs: keep them path-safe.
 CODE_RE = re.compile(r"[A-Za-z0-9._-]{1,20}")
 
@@ -103,6 +104,15 @@ def _check_reference(value: Any) -> str:
     return value
 
 
+def _check_image_prompt(value: Any) -> str:
+    if not isinstance(value, str) or len(value) > IMAGE_PROMPT_MAX:
+        raise ServiceError(
+            "invalid_image_prompt",
+            f"An image prompt is text of {IMAGE_PROMPT_MAX} characters at most.",
+        )
+    return value
+
+
 def _check_owner_number(actor: Any, collection: Collection, number: Any) -> int:
     if not is_owner(actor, collection):
         raise forbidden("Only the owner can choose a card number.")
@@ -126,6 +136,7 @@ def _card_snapshot(card: Flashcard) -> dict[str, Any]:
         "category": card.category_id,
         "level": card.level,
         "reference": card.reference,
+        "image_prompt": card.image_prompt,
         "status": card.status.key,
         "active": card.active,
         "translations": texts(card, CARD_TEXT_FIELDS),
@@ -250,12 +261,14 @@ def create_card(
     answers: list[dict[str, Any]] | None = None,
     number: int | None = None,
     reference: str = "",
+    image_prompt: str = "",
 ) -> Flashcard:
     """`number`: owner only (an import keeps its ids); otherwise last_number + 1."""
     _require_editor(actor, collection)
     translations = translations or {}
     _check_languages(collection, translations)
     reference = _check_reference(reference)
+    image_prompt = _check_image_prompt(image_prompt)
     if number is not None:
         number = _check_owner_number(actor, collection, number)
     number = assign_number(collection, number)
@@ -264,6 +277,7 @@ def create_card(
         number=number,
         code=format_code(collection, number),
         reference=reference,
+        image_prompt=image_prompt,
         category=_category(collection, category_id),
         level=_check_level(collection, level),
         status=initial_status(collection),
@@ -310,6 +324,17 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
             flashcard=fresh,
         )
         fresh.reference = reference
+    if "image_prompt" in data:
+        image_prompt = _check_image_prompt(data["image_prompt"])
+        rec.field(
+            fresh,
+            "image_prompt",
+            fresh.image_prompt,
+            image_prompt,
+            object_type="flashcard",
+            flashcard=fresh,
+        )
+        fresh.image_prompt = image_prompt
     if "level" in data:
         level = _check_level(collection, data["level"])
         rec.field(

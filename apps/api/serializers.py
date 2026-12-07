@@ -58,6 +58,9 @@ class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     answers = AnswerInSerializer(many=True, required=False)
     active = serializers.BooleanField(required=False)
     reference = serializers.CharField(max_length=100, allow_blank=True, required=False)
+    image_prompt = serializers.CharField(
+        max_length=4000, allow_blank=True, required=False, trim_whitespace=False
+    )
 
 
 class TransitionRequestSerializer(serializers.Serializer[dict[str, Any]]):
@@ -90,6 +93,12 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
     max_level = serializers.IntegerField(required=False)
     code_digits = serializers.IntegerField(required=False)
     code_prefix = serializers.CharField(required=False, max_length=10)
+    image_guidelines = serializers.CharField(
+        required=False, allow_blank=True, max_length=6000, trim_whitespace=False
+    )
+    image_avoid = serializers.CharField(
+        required=False, allow_blank=True, max_length=2000, trim_whitespace=False
+    )
     translations = _lang_map(NameTextSerializer())
 
 
@@ -208,6 +217,8 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     code_digits = serializers.IntegerField()
     #: Last card number given; the next card gets last_number + 1.
     last_number = serializers.IntegerField()
+    image_guidelines = serializers.CharField()
+    image_avoid = serializers.CharField()
     name = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
@@ -284,6 +295,7 @@ class AnswerOutSerializer(serializers.Serializer[Any]):
 
 class CardDetailSerializer(CardListItemSerializer):
     reference = serializers.CharField()
+    image_prompt = serializers.CharField()
     translations = serializers.SerializerMethodField()
     answers = AnswerOutSerializer(many=True)
     image_url = serializers.SerializerMethodField()

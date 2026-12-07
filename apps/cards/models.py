@@ -46,6 +46,8 @@ class Flashcard(TranslatableModel):
     image_source_sha256 = models.CharField(max_length=64, blank=True, default="")
     #: Rule reference (`Art. 17.4.1`), the same in every language.
     reference = models.CharField(max_length=100, blank=True, default="")
+    #: The scene to illustrate; the collection's guidelines are added around it.
+    image_prompt = models.TextField(blank=True, default="")
     status = models.ForeignKey(
         "collections_app.CardStatus", on_delete=models.PROTECT, related_name="cards"
     )

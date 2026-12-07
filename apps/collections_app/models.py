@@ -54,6 +54,10 @@ class Collection(TranslatableModel):
     )
     #: Last card number given (`cards.codes.assign_number`); never goes down.
     last_number = models.PositiveIntegerField(default=0)
+    #: Illustration guidelines shared by every card (style, framing, anatomy...).
+    image_guidelines = models.TextField(blank=True, default="")
+    #: What no illustration of the collection may show.
+    image_avoid = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

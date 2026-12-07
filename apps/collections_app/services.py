@@ -34,6 +34,10 @@ def _require_owner(actor: Any, collection: Collection) -> None:
 # --- collection --------------------------------------------------------------
 
 
+#: Collection-wide illustration texts and their maximum length.
+IMAGE_TEXT_LIMITS = {"image_guidelines": 6000, "image_avoid": 2000}
+
+
 @transaction.atomic
 def update_collection(
     collection: Collection, actor: Any, *, data: dict[str, Any]
@@ -89,6 +93,16 @@ def update_collection(
         if rec.field(c, "code_digits", c.code_digits, digits, object_type="collection"):
             c.code_digits = digits
             rebuild = True
+    for field, limit in IMAGE_TEXT_LIMITS.items():
+        if field in data:
+            value = data[field]
+            if not isinstance(value, str) or len(value) > limit:
+                raise ServiceError(
+                    f"invalid_{field}",
+                    f"{field} is text of {limit} characters at most.",
+                )
+            if rec.field(c, field, getattr(c, field), value, object_type="collection"):
+                setattr(c, field, value)
     c.save()
     if rebuild:
         from apps.cards.codes import rebuild_codes
