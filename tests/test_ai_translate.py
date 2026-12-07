@@ -63,7 +63,7 @@ def fake(monkeypatch, settings):
     monkeypatch.setattr(
         ai_client,
         "_client",
-        lambda: SimpleNamespace(beta=SimpleNamespace(messages=messages)),
+        lambda **_: SimpleNamespace(beta=SimpleNamespace(messages=messages)),
     )
     return messages
 

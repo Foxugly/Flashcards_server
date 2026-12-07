@@ -5,6 +5,7 @@ from apps.api.views import (
     cards,
     changelog,
     collections,
+    references,
     transfers,
     translate,
 )
@@ -33,6 +34,9 @@ urlpatterns = [
     path(C + "transfer/decline/", transfers.TransferDeclineView.as_view()),
     path(C + "cards/", cards.CardListView.as_view()),
     path(C + "translate/", translate.TranslateView.as_view()),
+    path(C + "documents/", references.DocumentListView.as_view()),
+    path(C + "documents/<int:doc_id>/", references.DocumentDetailView.as_view()),
+    path(C + "checks/", references.CheckListView.as_view()),
     path(CARD, cards.CardDetailView.as_view()),
     path(CARD + "transition/", cards.CardTransitionView.as_view()),
     path(CARD + "image/", cards.CardImageView.as_view()),

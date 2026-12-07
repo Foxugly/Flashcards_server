@@ -82,6 +82,19 @@ server {
         proxy_redirect off;
     }
 
+    # Reference documents (rulebook PDFs): the app caps a file at 30 MB. Only this
+    # route takes large bodies; Claude transcribes them on a background thread.
+    location ~ ^/api/v1/collections/[^/]+/documents/$ {
+        client_max_body_size 31m;
+
+        proxy_pass http://127.0.0.1:8015;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect off;
+    }
+
     # API (/api/v1/), /health/. No Celery: mails leave on a background thread,
     # never in the request. The slowest request is a Claude translation, one
     # attempt capped at ANTHROPIC_TIMEOUT_SECONDS (40 s): the default 60 s proxy

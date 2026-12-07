@@ -35,6 +35,7 @@ class ChangeLog(models.Model):
         ("collection", "collection"),
         ("member", "member"),
         ("status", "status"),
+        ("document", "document"),
     ]
     ACTIONS = [
         ("create", "create"),

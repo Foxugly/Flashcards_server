@@ -395,6 +395,36 @@ def transition_card(card: Flashcard, actor: Any, to_key: str) -> Flashcard:
 
 
 @transaction.atomic
+def send_back_to_initial(card: Flashcard, actor: Any) -> bool:
+    """A reference check had a doubt: back to the initial status, inactive, whatever
+    the workflow's transitions (a system move, logged under `actor`). Returns
+    whether anything changed."""
+    collection = card.collection
+    fresh = _locked(card)
+    target = initial_status(collection)
+    rec = ChangeRecorder(actor, collection)
+    changed = rec.field(
+        fresh, "status", fresh.status.key, target.key,
+        object_type="flashcard", flashcard=fresh,
+    )  # fmt: skip
+    if fresh.active:
+        rec.field(
+            fresh, "active", True, False, object_type="flashcard", flashcard=fresh
+        )
+        fresh.active = False
+        changed = True
+    if not changed:
+        return False
+    fresh.status = target
+    fresh.status_allows_active = target.allows_active
+    fresh.updated_by = actor
+    fresh.save()
+    rec.flush()
+    _refresh_into(card, fresh)
+    return True
+
+
+@transaction.atomic
 def set_image(
     card: Flashcard, actor: Any, upload: Any, *, source_sha256: str = ""
 ) -> Flashcard:

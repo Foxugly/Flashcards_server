@@ -262,6 +262,10 @@ class CardListItemSerializer(serializers.Serializer[Any]):
     title = serializers.SerializerMethodField()
     languages_complete = serializers.SerializerMethodField()
     correct_answers = serializers.SerializerMethodField()
+    #: Verdict of the latest reference check (ok / doubt / error), None if never.
+    check = serializers.CharField(
+        source="check_verdict", allow_null=True, read_only=True, default=None
+    )
     updated_at = serializers.DateTimeField()
 
     def get_archived(self, obj: Any) -> bool:
@@ -291,8 +295,24 @@ class AnswerOutSerializer(serializers.Serializer[Any]):
         return {t.language_code: {"text": t.text} for t in obj.translations.all()}
 
 
+class CheckIssueSerializer(serializers.Serializer[Any]):
+    language = serializers.CharField()
+    field = serializers.CharField()
+    article = serializers.CharField()
+    problem = serializers.CharField()
+
+
+class CardCheckSerializer(serializers.Serializer[Any]):
+    at = serializers.DateTimeField()
+    verdict = serializers.CharField()
+    issues = CheckIssueSerializer(many=True)
+    moved_to_draft = serializers.BooleanField()
+    by = serializers.EmailField(source="run.created_by.email")
+
+
 class CardDetailSerializer(CardListItemSerializer):
     image_prompt = serializers.CharField()
+    last_check = serializers.SerializerMethodField()
     translations = serializers.SerializerMethodField()
     answers = AnswerOutSerializer(many=True)
     image_url = serializers.SerializerMethodField()
@@ -304,6 +324,13 @@ class CardDetailSerializer(CardListItemSerializer):
     updated_by = serializers.EmailField(
         source="updated_by.email", allow_null=True, default=None
     )
+
+    @extend_schema_field(CardCheckSerializer(allow_null=True))
+    def get_last_check(self, obj: Any) -> dict[str, Any] | None:
+        check = (
+            obj.checks.select_related("run__created_by").order_by("-at", "-pk").first()
+        )
+        return CardCheckSerializer(check).data if check else None
 
     def get_translations(self, obj: Any) -> dict[str, dict[str, str]]:
         return {

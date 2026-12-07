@@ -24,6 +24,13 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
 - `apps/audit`: `ChangeLog` (append-only: model + queryset guard, PostgreSQL trigger refusing
   UPDATE/DELETE), `ChangeRecorder`.
 - `apps/api`: REST views under `/api/v1/collections/<slug>/…`, `{code, detail}` errors.
+- `apps/ai`: Claude client (`call_json`, streamed `call_text`, `AIUsage` with cache tokens),
+  card translation.
+- `apps/references`: reference documents (a PDF is transcribed to Markdown by Claude, 8 pages
+  per call, on a background thread — the file itself is not kept), card checks (`CheckRun`,
+  `CardCheck`): answer + explanation of every language against the documents (cached), plus
+  a strict lookup of every cited article number; a doubt → `send_back_to_initial` (forced,
+  logged). Threads die with the worker: runs silent for 20 min are marked failed.
 
 ## Rules that are easy to break
 

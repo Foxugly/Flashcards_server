@@ -611,6 +611,13 @@ paths:
             type: string
         description: Category id, or `none` (no category); repeat (OR).
       - in: query
+        name: check
+        schema:
+          type: array
+          items:
+            type: string
+        description: 'Latest reference check: ok, doubt, error or none; repeat (OR).'
+      - in: query
         name: has_image
         schema:
           type: array
@@ -1148,6 +1155,200 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedChangeLogOutList'
           description: ''
+  /api/v1/collections/{slug}/checks/:
+    get:
+      operationId: checks_latest
+      description: The latest check run of the collection (progress), or null.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckRun'
+          description: ''
+    post:
+      operationId: checks_start
+      description: Check cards against the reference documents with Claude, in the
+        background. A card in doubt goes back to the initial status, inactive.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CheckRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CheckRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckRun'
+          description: ''
+  /api/v1/collections/{slug}/documents/:
+    get:
+      operationId: documents_list
+      description: POST starts Claude calls (throttled); GET is polled (not throttled).
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentOut'
+          description: ''
+    post:
+      operationId: documents_create
+      description: A PDF is transcribed to Markdown by Claude in the background (state
+        `converting`); a .md or .txt file is ready at once.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                language:
+                  type: string
+              required:
+              - file
+              - title
+              - language
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentOut'
+          description: ''
+  /api/v1/collections/{slug}/documents/{doc_id}/:
+    get:
+      operationId: documents_retrieve
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: doc_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetail'
+          description: ''
+    patch:
+      operationId: documents_update
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: doc_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentPatch'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetail'
+          description: ''
+    delete:
+      operationId: documents_delete
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: doc_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/collections/{slug}/members/:
     get:
       operationId: members_list
@@ -1703,6 +1904,29 @@ components:
         text:
           type: string
           maxLength: 500
+    CardCheck:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        verdict:
+          type: string
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckIssue'
+        moved_to_draft:
+          type: boolean
+        by:
+          type: string
+          format: email
+      required:
+      - at
+      - by
+      - issues
+      - moved_to_draft
+      - verdict
     CardDetail:
       type: object
       properties:
@@ -1740,11 +1964,20 @@ components:
         correct_answers:
           type: integer
           readOnly: true
+        check:
+          type: string
+          readOnly: true
+          nullable: true
         updated_at:
           type: string
           format: date-time
         image_prompt:
           type: string
+        last_check:
+          allOf:
+          - $ref: '#/components/schemas/CardCheck'
+          nullable: true
+          readOnly: true
         translations:
           type: object
           additionalProperties:
@@ -1783,6 +2016,7 @@ components:
       - archived
       - available_transitions
       - category
+      - check
       - code
       - correct_answers
       - created_at
@@ -1791,6 +2025,7 @@ components:
       - image_prompt
       - image_url
       - languages_complete
+      - last_check
       - level
       - number
       - status
@@ -1855,6 +2090,10 @@ components:
         correct_answers:
           type: integer
           readOnly: true
+        check:
+          type: string
+          readOnly: true
+          nullable: true
         updated_at:
           type: string
           format: date-time
@@ -1862,6 +2101,7 @@ components:
       - active
       - archived
       - category
+      - check
       - code
       - correct_answers
       - has_image
@@ -1957,6 +2197,79 @@ components:
       - object_id
       - object_type
       - request_id
+    CheckIssue:
+      type: object
+      properties:
+        language:
+          type: string
+        field:
+          type: string
+        article:
+          type: string
+        problem:
+          type: string
+      required:
+      - article
+      - field
+      - language
+      - problem
+    CheckRequest:
+      type: object
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+          maxItems: 500
+    CheckRun:
+      type: object
+      properties:
+        id:
+          type: integer
+        state:
+          $ref: '#/components/schemas/CheckRunStateEnum'
+        total:
+          type: integer
+        done:
+          type: integer
+        ok:
+          type: integer
+        doubts:
+          type: integer
+        errors:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_by:
+          type: string
+          format: email
+      required:
+      - created_at
+      - created_by
+      - done
+      - doubts
+      - errors
+      - finished_at
+      - id
+      - ok
+      - state
+      - total
+    CheckRunStateEnum:
+      enum:
+      - running
+      - done
+      - failed
+      type: string
+      description: |-
+        * `running` - running
+        * `done` - done
+        * `failed` - failed
     CollectionCreate:
       type: object
       properties:
@@ -2066,6 +2379,101 @@ components:
           type: string
       required:
       - detail
+    DocumentDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        language:
+          type: string
+        source_name:
+          type: string
+        pages:
+          type: integer
+        pages_done:
+          type: integer
+        state:
+          $ref: '#/components/schemas/DocumentStateEnum'
+        error:
+          type: string
+        length:
+          type: integer
+          description: Characters of Markdown.
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        markdown:
+          type: string
+      required:
+      - created_at
+      - error
+      - id
+      - language
+      - length
+      - markdown
+      - pages
+      - pages_done
+      - source_name
+      - state
+      - title
+      - updated_at
+    DocumentOut:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        language:
+          type: string
+        source_name:
+          type: string
+        pages:
+          type: integer
+        pages_done:
+          type: integer
+        state:
+          $ref: '#/components/schemas/DocumentStateEnum'
+        error:
+          type: string
+        length:
+          type: integer
+          description: Characters of Markdown.
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - error
+      - id
+      - language
+      - length
+      - pages
+      - pages_done
+      - source_name
+      - state
+      - title
+      - updated_at
+    DocumentStateEnum:
+      enum:
+      - converting
+      - ready
+      - failed
+      type: string
+      description: |-
+        * `converting` - converting
+        * `ready` - ready
+        * `failed` - failed
     Email:
       type: object
       properties:
@@ -2367,6 +2775,14 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/NameText'
+    PatchedDocumentPatch:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        markdown:
+          type: string
     PatchedStatusIn:
       type: object
       properties:
