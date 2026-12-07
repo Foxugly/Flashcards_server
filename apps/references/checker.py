@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.ai.client import call_json
 from apps.ai.usage import recorder
 from apps.cards.models import Flashcard
-from apps.collections_app.permissions import can_edit
+from apps.collections_app.permissions import can_edit, is_owner
 from apps.collections_app.texts import texts
 from apps.references.models import CardCheck, CheckRun, ReferenceDocument
 
@@ -194,8 +194,14 @@ def _run(run: CheckRun) -> None:
     for card_id in run.card_ids:
         # The person who launched it may have lost the right meanwhile: stop.
         author = type(run.created_by).objects.get(pk=run.created_by_id)
-        if not author.is_active or not can_edit(author, run.collection):
-            raise PermissionError("the author can no longer edit this collection")
+        # The launch rule again: one card = any editor, several = the owner.
+        allowed = (
+            can_edit(author, run.collection)
+            if len(run.card_ids) == 1
+            else is_owner(author, run.collection)
+        )
+        if not author.is_active or not allowed:
+            raise PermissionError("the author can no longer run this check")
         # Re-read the card: it may have changed or been archived since the launch.
         card = Flashcard.objects.filter(pk=card_id, archived_at__isnull=True).first()
         if card is None:

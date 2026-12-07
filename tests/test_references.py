@@ -374,3 +374,19 @@ def test_archived_cards_are_skipped(env, fake) -> None:
     run_checks(run.pk)
     run.refresh_from_db()
     assert (run.state, run.done) == ("done", 0) and not fake.calls
+
+
+def test_bulk_run_stops_when_its_author_is_no_longer_owner(env, fake) -> None:
+    from apps.collections_app.models import CollectionMember
+    from apps.references.checker import run_checks
+
+    c, owner, _ = env
+    _ready_doc(c, owner)
+    a, b = _card(c, owner, "E"), _card(c, owner, "F")
+    run = CheckRun.objects.create(
+        collection=c, created_by=owner, card_ids=[a.pk, b.pk], total=2
+    )
+    CollectionMember.objects.filter(user=owner).update(role="moderator")
+    run_checks(run.pk)
+    run.refresh_from_db()
+    assert run.state == "failed" and not fake.calls
