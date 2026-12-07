@@ -9,7 +9,7 @@ from apps.ai.client import call_json, tokens
 from apps.ai.models import AIUsage
 from apps.collections_app.models import Collection
 
-TEXT_FIELDS = ("title", "content", "explanation", "sanction")
+TEXT_FIELDS = ("title", "content", "explanation")
 LANGUAGE_NAMES = {"fr": "French", "nl": "Dutch", "en": "English"}
 
 SCHEMA: dict[str, Any] = {
@@ -50,8 +50,7 @@ def system_prompt(collection: Collection, source: str, target: str) -> str:
         lines.append(f"Description of the collection: {description}")
     lines += [
         "Use the terminology people of this field use in the target language; "
-        "keep it consistent between the question, the answers, the explanation "
-        "and the sanction.",
+        "keep it consistent between the question, the answers and the explanation.",
         "Translate faithfully: same meaning, same register, nothing added, "
         "nothing left out. Keep numbers, rule references (e.g. « Art. 17.4.1 »), "
         "codes and proper names as they are, and keep line breaks.",

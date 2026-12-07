@@ -22,7 +22,6 @@ BODY = {
         "title": "Faute de penalty ?",
         "content": "",
         "explanation": "Art. 17",
-        "sanction": "Exclu",
     },
     "answers": ["Oui", "Non"],
 }
@@ -31,7 +30,6 @@ OUT = {
         "title": "Strafworpfout?",
         "content": "",
         "explanation": "Art. 17",
-        "sanction": "Uitgesloten",
     },
     "answers": ["Ja", "Nee"],
 }

@@ -37,7 +37,6 @@ class CardTextSerializer(serializers.Serializer[dict[str, Any]]):
     explanation = serializers.CharField(
         allow_blank=True, required=False, max_length=20000
     )
-    sanction = serializers.CharField(allow_blank=True, required=False, max_length=2000)
 
 
 class AnswerTextSerializer(serializers.Serializer[dict[str, Any]]):
@@ -57,7 +56,6 @@ class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     translations = _lang_map(CardTextSerializer())
     answers = AnswerInSerializer(many=True, required=False)
     active = serializers.BooleanField(required=False)
-    reference = serializers.CharField(max_length=100, allow_blank=True, required=False)
     image_prompt = serializers.CharField(
         max_length=4000, allow_blank=True, required=False, trim_whitespace=False
     )
@@ -294,7 +292,6 @@ class AnswerOutSerializer(serializers.Serializer[Any]):
 
 
 class CardDetailSerializer(CardListItemSerializer):
-    reference = serializers.CharField()
     image_prompt = serializers.CharField()
     translations = serializers.SerializerMethodField()
     answers = AnswerOutSerializer(many=True)
@@ -314,7 +311,6 @@ class CardDetailSerializer(CardListItemSerializer):
                 "title": t.title,
                 "content": t.content,
                 "explanation": t.explanation,
-                "sanction": t.sanction,
             }
             for t in obj.translations.all()
         }

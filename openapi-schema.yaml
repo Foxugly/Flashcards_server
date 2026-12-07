@@ -1743,8 +1743,6 @@ components:
         updated_at:
           type: string
           format: date-time
-        reference:
-          type: string
         image_prompt:
           type: string
         translations:
@@ -1795,7 +1793,6 @@ components:
       - languages_complete
       - level
       - number
-      - reference
       - status
       - title
       - translations
@@ -1818,9 +1815,6 @@ components:
             $ref: '#/components/schemas/AnswerIn'
         active:
           type: boolean
-        reference:
-          type: string
-          maxLength: 100
         image_prompt:
           type: string
           maxLength: 4000
@@ -1890,9 +1884,6 @@ components:
         explanation:
           type: string
           maxLength: 20000
-        sanction:
-          type: string
-          maxLength: 2000
     CategoryIn:
       type: object
       properties:
@@ -2338,9 +2329,6 @@ components:
             $ref: '#/components/schemas/AnswerIn'
         active:
           type: boolean
-        reference:
-          type: string
-          maxLength: 100
         image_prompt:
           type: string
           maxLength: 4000
@@ -2748,10 +2736,6 @@ components:
           type: string
           default: ''
           maxLength: 5000
-        sanction:
-          type: string
-          default: ''
-          maxLength: 2000
     UiLanguageEnum:
       enum:
       - fr

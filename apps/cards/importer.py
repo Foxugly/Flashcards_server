@@ -22,18 +22,15 @@ from apps.cards import services
 from apps.cards.codes import number_from_code
 from apps.cards.images import clean_image
 from apps.cards.models import Answer, Flashcard
-from apps.cards.services import REFERENCE_MAX
+from apps.cards.verso import merge_verso
 from apps.collections_app import services as collection_services
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Category, Collection
 from apps.collections_app.permissions import is_owner
 
 IMAGE_EXTENSIONS = (".svg", ".png", ".jpg", ".jpeg", ".webp")
-TEXT_FIELDS = {
-    "title": "question",
-    "explanation": "explanation",
-    "sanction": "sanction",
-}
+#: The deck's rule reference (`Art. 17.4.1`): merged into the explanation.
+REFERENCE_MAX = 100
 
 
 class DeckError(Exception):
@@ -206,8 +203,7 @@ def _apply(
                     number=number,
                     category_id=categories[src["category"]],
                     level=src["level"],
-                    reference=src.get("reference", ""),
-                    translations={lang: _texts(src)},
+                    translations={lang: _texts(src, lang)},
                     answers=_answers(src, lang, []),
                 )
                 report.created.append(code)
@@ -252,8 +248,17 @@ def _categories(
     return out
 
 
-def _texts(src: dict[str, Any]) -> dict[str, str]:
-    return {f: src.get(key, "") for f, key in TEXT_FIELDS.items()}
+def _texts(src: dict[str, Any], lang: str) -> dict[str, str]:
+    """The card's texts: the back is one explanation (sanction + reference merged)."""
+    return {
+        "title": src["question"],
+        "explanation": merge_verso(
+            src.get("explanation", ""),
+            src.get("sanction", ""),
+            src.get("reference", ""),
+            lang,
+        ),
+    }
 
 
 def _answers(
@@ -280,9 +285,7 @@ def _diff(
         data["category_id"] = categories[src["category"]]
     if card.level != src["level"]:
         data["level"] = src["level"]
-    if card.reference != src.get("reference", ""):
-        data["reference"] = src.get("reference", "")
-    wanted = _texts(src)
+    wanted = _texts(src, lang)
     # The rows, not parler's shared cache (filled at save time: a rolled-back
     # run could leave values the database never committed).
     row = card.translations.filter(language_code=lang).values(*wanted).first() or {}
