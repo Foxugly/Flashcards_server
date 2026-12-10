@@ -15,4 +15,4 @@ msal>=1.31,<2
 httpx>=0.28,<1
 defusedxml>=0.7.1,<1
 anthropic>=2.13,<3
-pypdf>=6,<7
+pypdf>=7,<8
