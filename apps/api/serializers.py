@@ -193,6 +193,12 @@ class CategoryOutSerializer(serializers.Serializer[Any]):
         return translated(obj, "name")
 
 
+def _file_url(request: Any, file: Any) -> str | None:
+    if not file:
+        return None
+    return request.build_absolute_uri(file.url) if request else file.url
+
+
 class MemberOutSerializer(serializers.Serializer[Any]):
     id = serializers.IntegerField()
     email = serializers.EmailField(source="user.email")
@@ -217,10 +223,15 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     last_number = serializers.IntegerField()
     image_guidelines = serializers.CharField()
     image_avoid = serializers.CharField()
+    #: Reference plan sent with every illustration.
+    image_plan_url = serializers.SerializerMethodField()
     name = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
     pending_transfer = serializers.SerializerMethodField()
+
+    def get_image_plan_url(self, obj: Any) -> str | None:
+        return _file_url(self.context.get("request"), obj.image_plan)
 
     def get_name(self, obj: Any) -> dict[str, str]:
         return translated(obj, "name")
@@ -244,9 +255,7 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
 
 
 def _image_url(request: Any, card: Any) -> str | None:
-    if not card.image:
-        return None
-    return request.build_absolute_uri(card.image.url) if request else card.image.url
+    return _file_url(request, card.image)
 
 
 class CardListItemSerializer(serializers.Serializer[Any]):

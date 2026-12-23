@@ -46,8 +46,10 @@ class FakeGemini:
         self.error: Exception | None = None
         self.during: Any = None
 
-    def __call__(self, prompt: str, *, image: Any = None) -> gemini.GeminiImage:
-        self.calls.append({"prompt": prompt, "image": image})
+    def __call__(
+        self, prompt: str, *, image: Any = None, plan: Any = None
+    ) -> gemini.GeminiImage:
+        self.calls.append({"prompt": prompt, "image": image, "plan": plan})
         if self.during:
             self.during()
         if self.error:

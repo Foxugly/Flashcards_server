@@ -1547,6 +1547,52 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/image-plan/:
+    post:
+      operationId: collections_image_plan_upload
+      description: The reference plan sent to the image generator.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionOut'
+          description: ''
+    delete:
+      operationId: collections_image_plan_delete
+      description: The reference plan sent to the image generator.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/collections/{slug}/members/:
     get:
       operationId: members_list
@@ -2575,6 +2621,10 @@ components:
           type: string
         image_avoid:
           type: string
+        image_plan_url:
+          type: string
+          nullable: true
+          readOnly: true
         name:
           type: object
           additionalProperties:
@@ -2599,6 +2649,7 @@ components:
       - description
       - image_avoid
       - image_guidelines
+      - image_plan_url
       - languages
       - last_number
       - max_level

@@ -1,7 +1,7 @@
 """`manage.py set_image_prompts <file.json> --collection <slug> --actor <owner email>`.
 
-The file: `{"image_guidelines": "…", "image_avoid": "…", "cards": {"<code>": "…"}}`
-(every key optional). Only empty fields are filled, so a prompt edited in the SPA is
+The file: `{"image_guidelines": "…", "image_avoid": "…", "image_plan": "plan.png",
+"cards": {"<code>": "…"}}` (every key optional; the plan sits next to the file). Only empty fields are filled, so a prompt edited in the SPA is
 kept; `--force` overwrites. Every write goes through the services (change log)."""
 
 from __future__ import annotations
@@ -11,16 +11,36 @@ from pathlib import Path
 from typing import Any
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
 from apps.cards import services
+from apps.cards.images import clean_image
 from apps.cards.models import Flashcard
 from apps.collections_app import services as coll_services
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Collection
 
 COLLECTION_FIELDS = ("image_guidelines", "image_avoid")
+
+
+def _new_plan(
+    file: Path, name: Any, collection: Collection, force: bool
+) -> SimpleUploadedFile | None:
+    """The plan to write; None when absent, kept, or already the same image."""
+    if not isinstance(name, str) or (collection.image_plan and not force):
+        return None
+    try:
+        data = (file.parent / name).read_bytes()
+    except OSError as exc:
+        raise CommandError(f"Unreadable plan: {exc}") from exc
+    if collection.image_plan:
+        with collection.image_plan.open("rb") as f:
+            current = f.read()
+        if clean_image(SimpleUploadedFile(name, data)).read() == current:
+            return None
+    return SimpleUploadedFile(name, data)
 
 
 class _DryRun(Exception):
@@ -84,6 +104,14 @@ class Command(BaseCommand):
                         continue
                     services.update_card(card, actor, data={"image_prompt": text})
                     written.append(code)
+                # Last: a file written to the storage is not rolled back.
+                plan = _new_plan(
+                    Path(opts["file"]), data.get("image_plan"), collection, force
+                )
+                if plan is not None:
+                    if not dry:
+                        coll_services.set_image_plan(collection, actor, plan)
+                    written.append("image_plan")
                 if dry:
                     raise _DryRun
         except _DryRun:
