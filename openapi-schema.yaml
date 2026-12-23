@@ -943,6 +943,177 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/cards/{code}/image-scene/adapt/:
+    post:
+      operationId: cards_scene_adapt
+      description: Claude rewrites the scene to illustrate as the instruction asks.
+        Nothing is saved.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SceneAdaptRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SceneAdaptRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SceneAdaptRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneAdaptResponse'
+          description: ''
+  /api/v1/collections/{slug}/cards/{code}/images/:
+    get:
+      operationId: cards_images_list
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CardImageOut'
+          description: ''
+  /api/v1/collections/{slug}/cards/{code}/images/{image_id}/retouch/:
+    post:
+      operationId: cards_images_retouch
+      description: Gemini changes this image as the instruction asks, in the background;
+        the original stays. Not available for an SVG.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: image_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetouchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RetouchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RetouchRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardImageOut'
+          description: ''
+  /api/v1/collections/{slug}/cards/{code}/images/{image_id}/use/:
+    post:
+      operationId: cards_images_use
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: image_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardDetail'
+          description: ''
+  /api/v1/collections/{slug}/cards/{code}/images/generate/:
+    post:
+      operationId: cards_images_generate
+      description: Gemini draws the card's saved scene in the background (state `running`).
+        The card keeps its image until `use`.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardImageOut'
+          description: ''
   /api/v1/collections/{slug}/cards/{code}/restore/:
     post:
       operationId: cards_restore
@@ -2059,6 +2230,63 @@ components:
       - title
       - translations
       - updated_at
+    CardImageOut:
+      type: object
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+          nullable: true
+          readOnly: true
+        origin:
+          $ref: '#/components/schemas/OriginEnum'
+        state:
+          $ref: '#/components/schemas/CardImageStateEnum'
+        error:
+          type: string
+        parent:
+          type: integer
+          nullable: true
+        scene:
+          type: string
+        instruction:
+          type: string
+        in_use:
+          type: boolean
+          readOnly: true
+        can_retouch:
+          type: boolean
+          readOnly: true
+        created_by:
+          type: string
+          format: email
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - can_retouch
+      - created_at
+      - error
+      - id
+      - in_use
+      - instruction
+      - origin
+      - parent
+      - scene
+      - state
+      - url
+    CardImageStateEnum:
+      enum:
+      - running
+      - ready
+      - failed
+      type: string
+      description: |-
+        * `running` - running
+        * `ready` - ready
+        * `failed` - failed
     CardIn:
       type: object
       properties:
@@ -2668,6 +2896,18 @@ components:
         description:
           type: string
           maxLength: 5000
+    OriginEnum:
+      enum:
+      - deck
+      - upload
+      - generated
+      - retouched
+      type: string
+      description: |-
+        * `deck` - deck
+        * `upload` - upload
+        * `generated` - generated
+        * `retouched` - retouched
     PaginatedAccountOutList:
       type: object
       required:
@@ -2933,6 +3173,33 @@ components:
       required:
       - key
       - new_password
+    RetouchRequest:
+      type: object
+      properties:
+        instruction:
+          type: string
+          maxLength: 1000
+      required:
+      - instruction
+    SceneAdaptRequest:
+      type: object
+      properties:
+        scene:
+          type: string
+          maxLength: 4000
+        instruction:
+          type: string
+          maxLength: 1000
+      required:
+      - instruction
+      - scene
+    SceneAdaptResponse:
+      type: object
+      properties:
+        scene:
+          type: string
+      required:
+      - scene
     StatusBrief:
       type: object
       properties:

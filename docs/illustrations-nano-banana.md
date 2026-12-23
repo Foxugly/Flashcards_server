@@ -10,8 +10,10 @@ card scene + collection guidelines -> Claude Code -> nano-banana (local MCP) -> 
                      card editor (upload) <- human review <- local file
 ```
 
-This is a **local authoring tool**. The Flashcards API never calls Gemini: there is no Gemini
-key in SSM (`/flashcards/prod`), in `.env.example` or in CI, and none is needed there.
+**The usual way is the card editor**: « Générer », « Retoucher l'image », « Adapter la scène », then
+« Utiliser cette image ». There, the API calls Gemini itself with the key in SSM
+(`/flashcards/prod/GEMINI_API_KEY`). This guide is the other way, from the developer's PC, e.g. to
+try another model or a style reference; its key is only in the Claude Code configuration.
 
 ## Setup
 
@@ -88,9 +90,8 @@ Example request to Claude Code:
 
 ## Traps
 
-- **Re-importing the deck overwrites uploaded images.** `import_cards` compares the deck's file
-  with `image_source_sha256`, which a manual upload leaves empty: the next import puts the
-  deck's SVG back. Run `--dry-run` first and look at the listed images.
+- Re-importing the deck keeps an uploaded or generated image (« chosen image kept » in its report);
+  the deck's SVG stays available in the card's gallery.
 - **Do not put generated images in `data/flashcards-water-polo`**: the deck is byte-exact.
 - **Every generation counts against the Gemini key** (quota, billing). Try one card before a
   batch of 86; prices and limits are in Google AI Studio.

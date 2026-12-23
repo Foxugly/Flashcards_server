@@ -152,7 +152,7 @@ always fail the check; site key without secret → the widget shows but nothing 
 | `STATE` | String | `PROD` |
 | `SECRET_KEY`, `FLASHCARDS_MFA_ENCRYPTION_KEY` | SecureString | generated, never replaced |
 | `DB_PASSWORD` | SecureString | step 3 |
-| `GRAPH_CLIENT_SECRET`, `TURNSTILE_SECRET_KEY` | SecureString | prompts |
+| `GRAPH_CLIENT_SECRET`, `TURNSTILE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | SecureString | prompts (the last two: optional, their features answer 503 without them) |
 | `ALLOWED_HOSTS` | String | `flashcards-api.foxugly.com` |
 | `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL` | String | `https://flashcards.foxugly.com` |
 | `DB_ENGINE` / `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` | String | `postgresql` / `127.0.0.1` / `5432` / `flashcards` / `flashcards` |

@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     "apps.api",
     "apps.ai",
     "apps.references",
+    "apps.illustrations",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -216,7 +217,14 @@ ANTHROPIC_TIMEOUT_SECONDS = float(_env("ANTHROPIC_TIMEOUT_SECONDS", "40"))
 ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS = float(
     _env("ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS", "300")
 )
-#: Document conversion and card checks run on a background thread (off in tests).
+# Gemini « Nano Banana » (card illustrations), always on a background thread.
+# No key = 503 image_ai_not_configured; the gallery itself still works.
+GEMINI_API_KEY = _env("GEMINI_API_KEY")
+GEMINI_IMAGE_MODEL = _env("GEMINI_IMAGE_MODEL", "gemini-nano-banana-3")
+GEMINI_IMAGE_SIZE = _env("GEMINI_IMAGE_SIZE", "2K")
+GEMINI_TIMEOUT_SECONDS = float(_env("GEMINI_TIMEOUT_SECONDS", "180"))
+#: Document conversion, card checks and illustrations run on a background thread
+#: (off in tests).
 FLASHCARDS_AI_ASYNC = _env_bool("FLASHCARDS_AI_ASYNC", True)
 
 # Redis db 13 is Flashcards' (OPERATIONS.md §3.4): cache + throttle counters only.
@@ -278,6 +286,7 @@ REST_FRAMEWORK = {
         "ai_translate": _env("THROTTLE_AI_TRANSLATE", "60/hour"),
         "ai_convert": _env("THROTTLE_AI_CONVERT", "10/hour"),
         "ai_check": _env("THROTTLE_AI_CHECK", "30/hour"),
+        "ai_image": _env("THROTTLE_AI_IMAGE", "30/hour"),
     },
     # nginx is the single reverse proxy: trust only the last X-Forwarded-For
     # entry, never what the client put there itself.
@@ -296,6 +305,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "DocumentStateEnum": "apps.references.models.ReferenceDocument.STATES",
         "CheckRunStateEnum": "apps.references.models.CheckRun.STATES",
+        "CardImageStateEnum": "apps.illustrations.models.CardImage.STATES",
     },
 }
 

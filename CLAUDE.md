@@ -26,6 +26,11 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
 - `apps/api`: REST views under `/api/v1/collections/<slug>/…`, `{code, detail}` errors.
 - `apps/ai`: Claude client (`call_json`, streamed `call_text`, `AIUsage` with cache tokens),
   card translation.
+- `apps/illustrations`: `CardImage`, the gallery of a card (deck, upload, generated, retouched).
+  Gemini (`apps/ai/gemini.py`, Interactions API over httpx, `store: false`) draws the saved scene or
+  retouches an image on a background thread; `adapt_scene` = Claude rewrites the scene (nothing saved).
+  A row `running` for 10 min is marked failed (`interrupted`). `Flashcard.image` stays the only source
+  of the displayed image: only `cards.services.use_image` switches it (logged, no file copy).
 - `apps/references`: reference documents (a PDF is transcribed to Markdown by Claude, 8 pages
   per call, on a background thread — the file itself is not kept), card checks (`CheckRun`,
   `CardCheck`): answer + explanation of every language against the documents (cached), plus
@@ -58,16 +63,17 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   `manage.py import_cards data/flashcards-water-polo --collection reglement-wp --actor <owner email>`.
   The deck is the source of truth for the reference-language texts, answers, category, level,
   reference and image; other languages, status and `active` are never touched; an unchanged
-  card is not written (no log row). `data/**` is byte-exact (`-text`): never edit a deck text.
+  card is not written (no log row). An image chosen by hand (not from the deck) is never replaced:
+  the deck's one only joins the gallery. `data/**` is byte-exact (`-text`): never edit a deck text.
 - The back of a card is **one translated text, the explanation**: the deck's `sanction` and
   `reference` are merged into it (`apps/cards/verso.py`, « Sanction : … (Art. …) »; migration
   `cards.0005` merged the existing cards, logged under the owner).
 - Illustration prompts (collection `image_guidelines` / `image_avoid`, card `image_prompt`, French):
   `manage.py set_image_prompts data/image-prompts/reglement-wp.json --collection reglement-wp
   --actor <owner email>` fills only empty fields (`--force` overwrites, `--dry-run` first).
-- Card images are generated locally with the `nano-banana` MCP server (Gemini key in the user's
-  Claude Code config, never in this repo, SSM or CI): `docs/illustrations-nano-banana.md`. A deck
-  re-import puts the deck's SVG back over an uploaded image.
+- Illustrations: in the card editor (`GEMINI_API_KEY` in SSM, about $0.07 an image, `THROTTLE_AI_IMAGE`),
+  or from Claude Code with the `nano-banana` MCP server: `docs/illustrations-nano-banana.md`. Tests
+  never call Gemini (`tests/conftest.py` empties the key).
 
 ## Ops (live since 2026-12-06)
 

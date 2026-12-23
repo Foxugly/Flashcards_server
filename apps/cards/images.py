@@ -27,6 +27,10 @@ FORMATS = {
 PngImagePlugin.MAX_TEXT_CHUNK = max(PngImagePlugin.MAX_TEXT_CHUNK, 16 * 1024 * 1024)
 
 
+#: A generated image may exceed the upload limit before it is recompressed.
+GENERATED_MAX_BYTES = 20 * 1024 * 1024
+
+
 def _invalid(detail: str, code: str = "invalid_image") -> ServiceError:
     return ServiceError(code, detail)
 
@@ -41,6 +45,25 @@ def clean_image(upload: Any) -> ContentFile:
     data = upload.read()
     if looks_like_svg(data):
         return ContentFile(clean_svg(data), name="image.svg")
+    fmt, frame = _decode(data)
+    ext, options = FORMATS[fmt]
+    return ContentFile(_encode(frame, fmt, **options), name=f"image{ext}")
+
+
+def clean_generated(data: bytes) -> ContentFile:
+    """An image Gemini returned: same checks, always JPEG, and recompressed rather
+    than refused when it is too large (it is already paid)."""
+    if len(data) > GENERATED_MAX_BYTES:
+        raise _invalid("The generated image is too large.", "image_too_large")
+    _, frame = _decode(data)
+    for quality in (88, 80, 70, 60, 45, 30):
+        out = _encode(frame, "JPEG", quality=quality, optimize=True)
+        if len(out) <= settings.FLASHCARDS_IMAGE_MAX_BYTES:
+            return ContentFile(out, name="image.jpg")
+    raise _invalid("The generated image is too large.", "image_too_large")
+
+
+def _decode(data: bytes) -> tuple[str, Image.Image]:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -70,9 +93,12 @@ def clean_image(upload: Any) -> ContentFile:
         ) from exc
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
         raise _invalid("The file is not a readable image.") from exc
+    return fmt, frame
+
+
+def _encode(frame: Image.Image, fmt: str, **options: Any) -> bytes:
     if fmt == "JPEG" and frame.mode not in ("RGB", "L"):
         frame = frame.convert("RGB")
-    ext, options = FORMATS[fmt]
     out = io.BytesIO()
     frame.save(out, fmt, **options)  # no exif= / icc: metadata is not copied
-    return ContentFile(out.getvalue(), name=f"image{ext}")
+    return out.getvalue()

@@ -29,9 +29,11 @@ from apps.collections_app.models import (
 from apps.collections_app.permissions import can_edit, is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
 from apps.collections_app.workflow import can_take, initial_status
+from apps.illustrations.models import CardImage
 
 __all__ = [
     "ServiceError",
+    "add_deck_image",
     "archive_card",
     "clear_image",
     "create_card",
@@ -39,6 +41,7 @@ __all__ = [
     "set_image",
     "transition_card",
     "update_card",
+    "use_image",
 ]
 
 CARD_TEXT_FIELDS = ("title", "content", "explanation")
@@ -239,6 +242,18 @@ def _refresh_into(card: Flashcard, fresh: Flashcard) -> Flashcard:
     return card
 
 
+def _add_to_gallery(card: Flashcard, actor: Any, source_sha256: str = "") -> None:
+    """The gallery row of the image the card just got (same file, no copy)."""
+    CardImage.objects.create(
+        card=card,
+        file=card.image.name,
+        origin=CardImage.DECK if source_sha256 else CardImage.UPLOAD,
+        source_sha256=source_sha256,
+        created_by=actor,
+        finished_at=timezone.now(),
+    )
+
+
 # --- public API --------------------------------------------------------------
 
 
@@ -310,6 +325,8 @@ def clone_card(card: Flashcard, actor: Any) -> Flashcard:
             name = os.path.basename(src.image.name)
             clone.image.save(name, ContentFile(f.read(), name=name), save=False)
     clone.save()
+    if clone.image:
+        _add_to_gallery(clone, actor)
     _write_texts(
         clone,
         CARD_TEXT_FIELDS,
@@ -501,8 +518,54 @@ def set_image(
     fresh.image_source_sha256 = source_sha256
     fresh.updated_by = actor
     fresh.save()
+    _add_to_gallery(fresh, actor, source_sha256)
     rec.flush()
     return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def use_image(card: Flashcard, actor: Any, image: CardImage) -> Flashcard:
+    """The card shows this image of its gallery."""
+    _require_editor(actor, card.collection)
+    fresh = _locked(card)
+    row = fresh.images.filter(pk=image.pk, state=CardImage.READY).first()
+    if row is None or not row.file:
+        raise ServiceError("image_not_ready", "This image cannot be used.", 409)
+    rec = ChangeRecorder(actor, card.collection)
+    if rec.field(
+        fresh,
+        "image",
+        fresh.image.name or None,
+        row.file.name,
+        object_type="flashcard",
+        flashcard=fresh,
+    ):
+        fresh.image = row.file.name
+        # Empty unless it comes from the deck: the next import then leaves it alone.
+        fresh.image_source_sha256 = row.source_sha256
+        fresh.updated_by = actor
+        fresh.save()
+        rec.flush()
+    return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def add_deck_image(
+    card: Flashcard, actor: Any, upload: Any, *, source_sha256: str
+) -> CardImage:
+    """The deck's image joins the gallery; the card keeps the one chosen by hand."""
+    _require_editor(actor, card.collection)
+    fresh = _locked(card)
+    content = clean_image(upload)
+    row = CardImage(
+        card=fresh,
+        origin=CardImage.DECK,
+        source_sha256=source_sha256,
+        created_by=actor,
+        finished_at=timezone.now(),
+    )
+    row.file.save(content.name, content, save=True)
+    return row
 
 
 @transaction.atomic
