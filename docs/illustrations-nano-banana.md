@@ -1,0 +1,99 @@
+# Card illustrations with Nano Banana (Gemini)
+
+How the realistic card images are made: **Claude Code**, on the developer's PC, calls the
+[`nano-banana` MCP server](https://github.com/petrkindlmann/nano-banana-mcp), which calls
+Google's Gemini image models with a Gemini API key.
+
+```
+card scene + collection guidelines -> Claude Code -> nano-banana (local MCP) -> Gemini API
+                                                          |
+                     card editor (upload) <- human review <- local file
+```
+
+This is a **local authoring tool**. The Flashcards API never calls Gemini: there is no Gemini
+key in SSM (`/flashcards/prod`), in `.env.example` or in CI, and none is needed there.
+
+## Setup
+
+| | |
+|---|---|
+| Server | `D:\Projects\nano-banana-mcp` (clone, Node 20.9+, `npm install`) |
+| Registration | Claude Code, user scope (`~/.claude.json`), name `nano-banana` |
+| Key | `GEMINI_API_KEY`, in the `env` of that registration only |
+
+**This repo is public: never write the key in it**, nor in a prompt, an issue or a PR.
+`~/.claude.json` holds it in clear text: do not share or commit that file.
+
+Create a key in [Google AI Studio](https://aistudio.google.com/apikey), then register the
+server (PowerShell; the key is typed hidden and stays out of the shell history):
+
+```powershell
+$key = Read-Host 'Gemini API key' -MaskInput
+claude mcp add nano-banana --scope user --env GEMINI_API_KEY=$key -- node D:\Projects\nano-banana-mcp\index.js
+Remove-Variable key
+```
+
+Restart Claude Code, then check with `/mcp`: five tools, among them `generate_image` and
+`edit_image`.
+
+- **Change the key or move the folder:** `claude mcp remove nano-banana -s user`, then register again.
+- **Key leaked:** delete it in Google AI Studio first, then register a new one.
+
+## Make the image of a card
+
+1. **Prompt.** Either « Copier le prompt complet » in the card editor (the current texts), or
+   let Claude build the same prompt from `data/image-prompts/reglement-wp.json` (the initial
+   texts: a scene edited in the app since then is not in the file). Order, as in the SPA's
+   `fullImagePrompt`:
+
+   ```
+   <image_guidelines>
+
+   **Scène à illustrer**
+
+   <cards["WP-01"]>
+
+   **À éviter**
+
+   <image_avoid>
+   ```
+
+2. **Generate** with `generate_image`:
+
+   | Argument | Value |
+   |---|---|
+   | `ratio` | `16:9` (the default is `1:1`; the guidelines ask for 16:9) |
+   | `model` | `flash` (default) for drafts; `pro` for scenes `flash` gets wrong |
+   | `size` | `1K` for drafts, `2K` for the final image |
+   | `output` | absolute path under `media/` (git-ignored), e.g. `…\Flashcards_server\media\generated\WP-01-v1.jpg` |
+
+   Use `.jpg` or `.webp`: the API refuses files over **5 MB** (or 40 million pixels), which a
+   2K PNG can reach.
+
+3. **Correct** with `edit_image` and the `previous_interaction_id` of the last result, one
+   change at a time. To keep one style across cards, pass an approved image in
+   `reference_images`; the guidelines already say to take only its style.
+
+4. **Review by a person who knows the rules.** Check that the image shows the right situation
+   (who commits the foul, cap colours, ball, position) and does not give away or contradict the
+   answer; then hands, arms and stray text. An image model gets these wrong often.
+
+5. **Upload** the file in the card editor (« Choisir une image »). It is re-encoded, its
+   metadata is dropped and the change is logged.
+
+Example request to Claude Code:
+
+> Génère l'illustration de WP-01 avec nano-banana, à partir de `data/image-prompts/reglement-wp.json`,
+> en 16:9, modèle flash, 1K, dans `media/generated/`. Montre-la-moi avant toute autre carte.
+
+## Traps
+
+- **Re-importing the deck overwrites uploaded images.** `import_cards` compares the deck's file
+  with `image_source_sha256`, which a manual upload leaves empty: the next import puts the
+  deck's SVG back. Run `--dry-run` first and look at the listed images.
+- **Do not put generated images in `data/flashcards-water-polo`**: the deck is byte-exact.
+- **Every generation counts against the Gemini key** (quota, billing). Try one card before a
+  batch of 86; prices and limits are in Google AI Studio.
+- Prompts and reference images are sent to Google: no personal data, no photo of a real player.
+- Model IDs change. If a tier is retired, set `NANO_BANANA_MODEL_FLASH` (or `_PRO`, `_LITE`,
+  `_NANO`) in the registration's `env`.

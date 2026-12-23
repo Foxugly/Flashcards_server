@@ -28,6 +28,11 @@ Without `DB_ENGINE` the API uses SQLite; without `REDIS_URL` (DEV only) a local-
   let a card be **active**; such a card needs at least one correct answer.
 - **Change log** — one row per changed field, readable by members, never modifiable.
 
+## Illustrations
+
+Card images are made on the developer's PC with Claude Code and Gemini (Nano Banana):
+see [docs/illustrations-nano-banana.md](docs/illustrations-nano-banana.md).
+
 ## API
 
 OpenAPI: `openapi-schema.yaml` (regenerate with
