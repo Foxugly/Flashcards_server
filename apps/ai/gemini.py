@@ -87,10 +87,15 @@ def _post(body: dict[str, Any]) -> httpx.Response:
     return response
 
 
+def _loggable(text: str, limit: int) -> str:
+    """Google may quote the key back: hide it before cutting, never after."""
+    return text.replace(settings.GEMINI_API_KEY, "[key]")[:limit]
+
+
 def _answer(response: httpx.Response) -> dict[str, Any]:
     status = response.status_code
     if status != 200:
-        text = response.text[:500]
+        text = _loggable(response.text, 500)
         if status in (401, 403) or "API_KEY_INVALID" in text:
             logger.error("Gemini refused the key (%s): %s", status, text)
             raise GeminiError("image_ai_not_configured")
@@ -136,7 +141,7 @@ def _image(answer: dict[str, Any]) -> GeminiImage:
         logger.warning(
             "Gemini returned no image (status %s, errors %s)",
             answer.get("status"),
-            str(answer.get("errors"))[:300],
+            _loggable(str(answer.get("errors")), 300),
         )
         raise GeminiError("image_ai_refused", usage=result(b""))
     return result(data)

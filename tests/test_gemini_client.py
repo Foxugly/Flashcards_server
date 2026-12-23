@@ -111,6 +111,14 @@ ERRORS = [
         "image_ai_not_configured",
         False,
     ),
+    # Google quotes the key itself when it is suspended.
+    (
+        httpx.Response(403, text=f"Consumer 'api_key:{KEY}' has been suspended."),
+        "image_ai_not_configured",
+        False,
+    ),
+    # Cut in the middle of the key: no part of it may stay either.
+    (httpx.Response(500, text="x" * 490 + KEY), "image_ai_unavailable", False),
     (httpx.Response(400, json={"error": {}}), "image_ai_refused", False),
     (httpx.Response(200, json=NO_IMAGE), "image_ai_refused", True),
     (httpx.Response(200, json=[]), "image_ai_unavailable", False),
@@ -134,6 +142,7 @@ def test_errors(server, caplog, reply, code, billed) -> None:
     assert (exc.value.usage is not None) is billed
     assert len(server.requests) == 1
     assert KEY not in caplog.text and KEY not in str(exc.value)
+    assert KEY[:8] not in caplog.text
 
 
 def test_no_key_makes_no_call(server, settings) -> None:
