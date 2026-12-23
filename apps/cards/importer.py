@@ -27,6 +27,7 @@ from apps.collections_app import services as collection_services
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Category, Collection
 from apps.collections_app.permissions import is_owner
+from apps.illustrations.models import CardImage
 
 IMAGE_EXTENSIONS = (".svg", ".png", ".jpg", ".jpeg", ".webp")
 #: The deck's rule reference (`Art. 17.4.1`): merged into the explanation.
@@ -42,6 +43,8 @@ class Report:
     created: list[str] = field(default_factory=list)
     updated: dict[str, list[str]] = field(default_factory=dict)
     images: list[str] = field(default_factory=list)
+    #: Cards whose image was chosen by hand: left alone.
+    kept: list[str] = field(default_factory=list)
     #: Files written to the media storage by this run (removed if it fails).
     stored: list[str] = field(default_factory=list)
     skipped_archived: list[str] = field(default_factory=list)
@@ -315,10 +318,20 @@ def _image(
 ) -> None:
     raw = path.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
-    card.refresh_from_db(fields=["image_source_sha256"])
+    card.refresh_from_db(fields=["image", "image_source_sha256"])
     if card.image_source_sha256 == digest:
         return
     upload = SimpleUploadedFile(path.name, raw)
+    if _chosen_by_hand(card):
+        report.kept.append(card.code)
+        if card.images.filter(origin=CardImage.DECK, source_sha256=digest).exists():
+            return
+        if dry_run:
+            clean_image(upload)
+        else:
+            row = services.add_deck_image(card, actor, upload, source_sha256=digest)
+            report.stored.append(row.file.name)
+        return
     if dry_run:
         clean_image(upload)  # still checked, never stored
     else:
@@ -326,3 +339,12 @@ def _image(
         card.refresh_from_db(fields=["image"])
         report.stored.append(card.image.name)
     report.images.append(card.code)
+
+
+def _chosen_by_hand(card: Flashcard) -> bool:
+    """The current image was uploaded, generated or retouched: an import never
+    replaces it."""
+    if not card.image or card.image_source_sha256:
+        return False
+    row = card.images.filter(file=card.image.name).first()
+    return row is None or row.origin != CardImage.DECK

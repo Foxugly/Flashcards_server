@@ -48,6 +48,8 @@ class Command(BaseCommand):
             self.stdout.write(
                 f"{prefix}archived, skipped: {', '.join(report.skipped_archived)}"
             )
+        if report.kept:
+            self.stdout.write(f"{prefix}chosen image kept: {', '.join(report.kept)}")
         self.stdout.write(
             f"{prefix}created {len(report.created)}, updated {len(report.updated)}, "
             f"unchanged {report.unchanged}, images {len(report.images)}, "

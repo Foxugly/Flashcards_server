@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     "apps.api",
     "apps.ai",
     "apps.references",
+    "apps.illustrations",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
