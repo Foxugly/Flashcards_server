@@ -1,8 +1,9 @@
 """`manage.py set_image_prompts <file.json> --collection <slug> --actor <owner email>`.
 
 The file: `{"image_guidelines": "…", "image_avoid": "…", "image_plan": "plan.png",
-"cards": {"<code>": "…"}}` (every key optional; the plan sits next to the file). Only empty fields are filled, so a prompt edited in the SPA is
-kept; `--force` overwrites. Every write goes through the services (change log)."""
+"cards": {"<code>": "…"}}` (every key optional; the plan sits next to the file). Only
+empty fields are filled, so a prompt edited in the SPA is kept; `--force` overwrites.
+Every write goes through the services (change log)."""
 
 from __future__ import annotations
 
