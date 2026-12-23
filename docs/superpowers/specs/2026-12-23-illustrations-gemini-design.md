@@ -47,6 +47,7 @@ Nouvelle app `apps/illustrations`, modèle `CardImage` (une ligne par image ou t
 | `parent` | image retouchée (`SET_NULL`), pour `retouched` seulement |
 | `scene`, `instruction`, `prompt` | scène utilisée, consigne de retouche, texte complet envoyé |
 | `model` | modèle Gemini utilisé |
+| `source_sha256` | empreinte du fichier du deck, pour `deck` seulement |
 | `created_by`, `created_at`, `finished_at` | auteur (`SET_NULL`) et dates |
 
 - `Flashcard.image` reste la seule source de l'image affichée. « Utilisée » se déduit :
@@ -56,14 +57,17 @@ Nouvelle app `apps/illustrations`, modèle `CardImage` (une ligne par image ou t
   aussi une ligne `ready`. Le clone n'emporte que son image courante.
 - **Reprise de l'existant** (migration de données, rejouable) : pour chaque carte, l'image courante et
   les anciennes citées dans le `ChangeLog` (champ `image`), si le fichier existe encore. Un fichier
-  absent est ignoré. `origin` = `deck` pour l'image courante si `image_source_sha256` est rempli,
-  sinon `deck` pour un `.svg` et `upload` pour le reste.
+  absent est ignoré. Image courante : `deck` si `image_source_sha256` est rempli, sinon `upload` (choisie
+  à la main, donc protégée du réimport). Anciennes images : `deck` pour un `.svg`, `upload` sinon.
 - Retirer l'image d'une carte la laisse dans la galerie.
 
 **Réimport du deck (proposé).** Aujourd'hui, un dépôt manuel vide `image_source_sha256`, donc le
-réimport suivant remet le SVG. Désormais, déposer ou choisir une image **conserve** cette empreinte :
-un deck inchangé ne touche plus à l'image choisie. Si le fichier du deck change, l'import remplace
-l'image comme avant, et la précédente reste dans la galerie. Retirer l'image vide toujours l'empreinte.
+réimport suivant remet le SVG. Nouvelle règle : **l'import ne remplace jamais une image choisie à la
+main.** Si l'image courante n'est pas d'origine `deck`, l'import ajoute au plus celle du deck à la
+galerie (si son empreinte n'y est pas déjà), sans l'utiliser, et le signale dans son rapport. Une carte
+sans image, ou dont l'image vient du deck, se comporte comme avant. `CardImage.source_sha256` garde
+l'empreinte des images du deck ; `use` recopie celle de l'image choisie (vide si elle ne vient pas du
+deck) dans `image_source_sha256`.
 
 ## 4. API
 
@@ -98,8 +102,10 @@ utilisateur (`THROTTLE_AI_IMAGE`, génération et retouche confondues). `adapt` 
   l'image elle-même, sans dépendre d'une conversation chez Google. Une image ancienne ou déposée à la
   main se retouche donc aussi.
 - Format : `response_format = {type: image, mime_type: image/jpeg, aspect_ratio: "16:9", image_size: "2K"}`.
-- Réponse : dernier bloc `image` des étapes `model_output`. L'image passe par `clean_image` (5 Mo,
-  40 Mpx, réencodage, métadonnées retirées) avant d'être enregistrée.
+- Réponse : dernier bloc `image` des étapes `model_output`. L'image passe par les contrôles de
+  `clean_image` (format, 40 Mpx, réencodage, métadonnées retirées), mais avec une limite d'entrée de
+  20 Mo : au-delà de 5 Mo après réencodage, elle est recompressée au lieu d'être refusée, car elle est
+  déjà payée. Une image illisible donne une ligne `failed` (`image_ai_refused`).
 - **Modèle : `gemini-nano-banana-3`** (proposé). Google le recommande pour les nouveaux projets, et la clé
   actuelle y a accès. Prix relevé le 2026-12-23 : environ 0,05 $ l'image 2K, à confirmer sur la page des
   tarifs. Pas de palier gratuit pour les images.
@@ -179,7 +185,7 @@ Consigne : [ le joueur bleu doit être plus loin         ]
 
 - Serveur, Gemini simulé par `httpx.MockTransport` (aucun appel réel en CI) : droits, choix journalisé,
   verrou par carte, chaque erreur du §6, clé absente des logs, `store: false`, SVG non retouchable, ligne
-  interrompue, réimport qui garde l'image choisie, migration de l'existant, clone, schéma OpenAPI.
+  interrompue, réimport qui garde l'image choisie (même déposée avant cette version), image de plus de 5 Mo recompressée, migration de l'existant, clone, schéma OpenAPI.
 - Frontend : sélection sans effet sur la carte, relecture arrêtée quand rien ne tourne, blocage si
   modifications non enregistrées, parité des traductions, codes d'erreur.
 - Réel, en local avant la mise en production : une génération et une retouche (environ 0,10 $).
@@ -189,8 +195,10 @@ Consigne : [ le joueur bleu doit être plus loin         ]
 1. Clé dans SSM : `/flashcards/prod/GEMINI_API_KEY`, `SecureString`, écrite sans l'afficher. **Proposé** :
    la clé actuelle du PC. Une clé distincte serait préférable (suivi, révocation séparée) et peut la
    remplacer plus tard sans changer le code.
-2. PR serveur : CI verte, fusion, déploiement (la migration remplit la galerie). Vérifier que le
-   déploiement recharge `/run/flashcards/.env`.
+2. Sur la box, **avec l'accord de Renaud** : `systemctl restart flashcards-env-fetch`, puis vérifier que
+   le nom `GEMINI_API_KEY` figure dans `/run/flashcards/.env` (sans afficher la valeur). Un déploiement
+   ne relit pas SSM ; il redémarre gunicorn, qui prendra alors la clé. L'ancienne version l'ignore.
+   Puis PR serveur : CI verte, fusion, déploiement (la migration remplit la galerie).
 3. PR frontend après le serveur : client régénéré depuis le schéma, CI verte, fusion, déploiement.
 4. Contrôle : `/health/`, galerie d'une carte, puis Renaud génère une première image sur WP-01.
 
