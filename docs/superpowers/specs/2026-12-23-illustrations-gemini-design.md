@@ -107,7 +107,7 @@ utilisateur (`THROTTLE_AI_IMAGE`, génération et retouche confondues). `adapt` 
   20 Mo : au-delà de 5 Mo après réencodage, elle est recompressée au lieu d'être refusée, car elle est
   déjà payée. Une image illisible donne une ligne `failed` (`image_ai_refused`).
 - **Modèle : `gemini-nano-banana-3`** (proposé). Google le recommande pour les nouveaux projets, et la clé
-  actuelle y a accès. Prix relevé le 2026-12-23 : environ 0,05 $ l'image 2K, à confirmer sur la page des
+  actuelle y a accès. Coût mesuré le 2026-12-24 : environ 0,07 $ l'image 2K (0,05 $ l'image + la réflexion), d'après la page des
   tarifs. Pas de palier gratuit pour les images.
 
 | Variable | Défaut |
