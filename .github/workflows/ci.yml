@@ -139,4 +139,6 @@ jobs:
       - name: Install pip-audit (pinned)
         run: python -m pip install pip-audit==2.10.1
       - name: Audit the lock
-        run: pip-audit --require-hashes --disable-pip -r requirements.txt
+        # Exception jusqu'au 2027-01-23 : CVE-2026-137940, pillow 13.0.0 ImageMath (GHSA-rr9w-vmjp-9cg9),
+        # aucun correctif publié, ImageMath jamais utilisé ici (#47). À retirer dès qu'un correctif sort.
+        run: pip-audit --require-hashes --disable-pip -r requirements.txt --ignore-vuln CVE-2026-137940
