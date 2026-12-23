@@ -21,6 +21,7 @@ urlpatterns = [
     path("admin/users/", admin_users.AccountListView.as_view()),
     path("admin/users/<int:user_id>/", admin_users.AccountDetailView.as_view()),
     path(C, collections.CollectionDetailView.as_view()),
+    path(C + "image-plan/", collections.CollectionImagePlanView.as_view()),
     path(C + "members/", sv.MemberListView.as_view()),
     path(C + "members/<int:member_id>/", sv.MemberDetailView.as_view()),
     path(C + "categories/", sv.CategoryListView.as_view()),

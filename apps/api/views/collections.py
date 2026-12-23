@@ -4,6 +4,8 @@ from typing import Any
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -27,7 +29,7 @@ def _out(request: Request, collections: Any) -> Any:
         )
     )
     return CollectionOutSerializer(
-        collections, many=True, context={"roles": roles}
+        collections, many=True, context={"roles": roles, "request": request}
     ).data
 
 
@@ -80,3 +82,34 @@ class CollectionDetailView(CollectionView):
             pk=self.collection.pk
         )
         return Response(_out(request, [fresh])[0])
+
+
+class CollectionImagePlanView(CollectionView):
+    """The reference plan sent to the image generator."""
+
+    owner_writes = True
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="collections_image_plan_upload",
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {"image": {"type": "string", "format": "binary"}},
+            }
+        },
+        responses=CollectionOutSerializer,
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        upload = request.FILES.get("image")
+        if upload is None:
+            raise ValidationError({"image": "A file is required."})
+        services.set_image_plan(self.collection, request.user, upload)
+        return Response(_out(request, [self.collection])[0])
+
+    @extend_schema(
+        operation_id="collections_image_plan_delete", responses=CollectionOutSerializer
+    )
+    def delete(self, request: Request, slug: str) -> Response:
+        services.clear_image_plan(self.collection, request.user)
+        return Response(_out(request, [self.collection])[0])

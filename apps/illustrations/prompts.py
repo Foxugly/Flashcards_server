@@ -8,6 +8,18 @@ from __future__ import annotations
 
 from apps.collections_app.models import Collection
 
+#: First lines of the prompt when the collection has a reference plan.
+PLAN_GENERATION = (
+    "L'image jointe est le plan coté de référence, vu du dessus. Reprends exactement "
+    "ses positions, ses proportions et l'ordre de ses couleurs, mais ni son style ni "
+    "son point de vue : dessine la scène en perspective, dans le style demandé."
+)
+PLAN_RETOUCH = (
+    "La première image jointe est celle à modifier. La seconde est le plan coté de "
+    "référence, vu du dessus : ne la dessine pas, sers-t'en seulement pour placer "
+    "correctement ce que la consigne demande de corriger."
+)
+
 
 def _section(title: str, text: str) -> str:
     return f"**{title}**\n\n{text.strip()}" if text.strip() else ""
@@ -19,6 +31,7 @@ def _join(*parts: str) -> str:
 
 def generation(collection: Collection, scene: str) -> str:
     return _join(
+        PLAN_GENERATION if collection.image_plan else "",
         collection.image_guidelines.strip(),
         _section("Scène à illustrer", scene),
         _section("À éviter", collection.image_avoid),
@@ -27,6 +40,7 @@ def generation(collection: Collection, scene: str) -> str:
 
 def retouch(collection: Collection, instruction: str) -> str:
     return _join(
+        PLAN_RETOUCH if collection.image_plan else "",
         "Modifie l'image jointe en appliquant uniquement la consigne suivante. Garde "
         "tout le reste identique : composition, cadrage, personnages, couleurs, style.",
         _section("Consigne", instruction),

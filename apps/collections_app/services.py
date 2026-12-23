@@ -122,6 +122,47 @@ def update_collection(
     return collection
 
 
+@transaction.atomic
+def set_image_plan(collection: Collection, actor: Any, upload: Any) -> Collection:
+    """The plan sent with every illustration; the previous file is kept."""
+    from apps.cards.images import clean_image
+
+    _require_owner(actor, collection)
+    content = clean_image(upload)
+    if content.name.endswith(".svg"):
+        raise ServiceError("image_format", "The plan is a JPEG, PNG or WebP image.")
+    c = Collection.objects.select_for_update().get(pk=collection.pk)
+    old = c.image_plan.name or None
+    c.image_plan.save(content.name, content, save=False)
+    return _save_plan(collection, c, actor, old)
+
+
+@transaction.atomic
+def clear_image_plan(collection: Collection, actor: Any) -> Collection:
+    _require_owner(actor, collection)
+    c = Collection.objects.select_for_update().get(pk=collection.pk)
+    old = c.image_plan.name or None
+    c.image_plan = ""
+    return _save_plan(collection, c, actor, old)
+
+
+def _save_plan(
+    collection: Collection, fresh: Collection, actor: Any, old: str | None
+) -> Collection:
+    rec = ChangeRecorder(actor, fresh)
+    rec.field(
+        fresh,
+        "image_plan",
+        old,
+        fresh.image_plan.name or None,
+        object_type="collection",
+    )
+    fresh.save()
+    rec.flush()
+    collection.refresh_from_db()
+    return collection
+
+
 # --- members -----------------------------------------------------------------
 
 

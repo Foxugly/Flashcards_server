@@ -46,13 +46,21 @@ def _client() -> httpx.Client:
     return httpx.Client(timeout=settings.GEMINI_TIMEOUT_SECONDS)
 
 
-def generate(prompt: str, *, image: tuple[bytes, str] | None = None) -> GeminiImage:
-    """An image from a text, or from a text and an image (bytes, MIME type)."""
+def generate(
+    prompt: str,
+    *,
+    image: tuple[bytes, str] | None = None,
+    plan: tuple[bytes, str] | None = None,
+) -> GeminiImage:
+    """An image from a text, an image to change and a reference plan, in that order
+    (both optional: bytes, MIME type)."""
     if not settings.GEMINI_API_KEY:
         raise GeminiError("image_ai_not_configured")
     parts: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
-    if image is not None:
-        data, mime = image
+    for attached in (image, plan):
+        if attached is None:
+            continue
+        data, mime = attached
         encoded = base64.b64encode(data).decode("ascii")
         parts.append({"type": "image", "mime_type": mime, "data": encoded})
     response = _post(

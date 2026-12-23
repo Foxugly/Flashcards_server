@@ -141,12 +141,9 @@ def _run(pk: int) -> None:
 
 
 def _generate(row: CardImage) -> None:
-    source = None
-    if row.parent is not None:
-        mime = mimetypes.guess_type(row.parent.file.name)[0] or "image/jpeg"
-        with row.parent.file.open("rb") as f:
-            source = (f.read(), mime)
-    result = gemini.generate(row.prompt, image=source)
+    source = _attachment(row.parent.file) if row.parent is not None else None
+    plan = _attachment(row.card.collection.image_plan)
+    result = gemini.generate(row.prompt, image=source, plan=plan)
     # The call may last minutes: the database may have dropped the connection.
     refresh_connection()
     _bill(row, result, "ok")
@@ -160,6 +157,13 @@ def _generate(row: CardImage) -> None:
     row.state, row.error, row.model = CardImage.READY, "", result.model[:80]
     row.finished_at = timezone.now()
     row.save(update_fields=["file", "state", "error", "model", "finished_at"])
+
+
+def _attachment(file: Any) -> tuple[bytes, str] | None:
+    if not file:
+        return None
+    with file.open("rb") as f:
+        return f.read(), mimetypes.guess_type(file.name)[0] or "image/jpeg"
 
 
 def _bill(row: CardImage, usage: gemini.GeminiImage, outcome: str) -> None:

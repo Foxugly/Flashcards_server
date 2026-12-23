@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import uuid
 from typing import Any
 
 from django.conf import settings
@@ -33,6 +35,12 @@ def validate_languages(value: Any) -> None:
         )
 
 
+def image_plan_path(instance: Collection, filename: str) -> str:
+    """A fresh name per upload: older files stay for the change log."""
+    ext = os.path.splitext(filename or "")[1].lower()
+    return f"plans/{instance.pk}/{uuid.uuid4().hex}{ext}"
+
+
 class Collection(TranslatableModel):
     slug = models.SlugField(max_length=80, unique=True)
     code_prefix = models.CharField(
@@ -58,6 +66,8 @@ class Collection(TranslatableModel):
     image_guidelines = models.TextField(blank=True, default="")
     #: What no illustration of the collection may show.
     image_avoid = models.TextField(blank=True, default="")
+    #: Reference plan (JPEG, PNG or WebP) sent to Gemini with every illustration.
+    image_plan = models.FileField(upload_to=image_plan_path, blank=True, max_length=200)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
