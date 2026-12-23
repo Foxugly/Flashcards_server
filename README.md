@@ -30,8 +30,8 @@ Without `DB_ENGINE` the API uses SQLite; without `REDIS_URL` (DEV only) a local-
 
 ## Illustrations
 
-Card images are made on the developer's PC with Claude Code and Gemini (Nano Banana):
-see [docs/illustrations-nano-banana.md](docs/illustrations-nano-banana.md).
+The card editor generates, retouches and picks card images with Gemini (Nano Banana). They can
+also be made with Claude Code: [docs/illustrations-nano-banana.md](docs/illustrations-nano-banana.md).
 
 ## API
 

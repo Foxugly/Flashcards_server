@@ -305,6 +305,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "DocumentStateEnum": "apps.references.models.ReferenceDocument.STATES",
         "CheckRunStateEnum": "apps.references.models.CheckRun.STATES",
+        "CardImageStateEnum": "apps.illustrations.models.CardImage.STATES",
     },
 }
 

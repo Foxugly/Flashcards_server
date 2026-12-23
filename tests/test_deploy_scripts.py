@@ -456,7 +456,7 @@ def cloudshell(tmp_path):
     )
     _stub(stubs, "python3", f'exec "{_path(Path(sys.executable), "-u")}" "$@"')
 
-    def run(*args, answers=("",) * 8):
+    def run(*args, answers=("",) * 9):
         res = subprocess.run(
             [
                 BASH,
@@ -496,6 +496,7 @@ FIRST_ANSWERS = (
     "graph-secret",
     "ts-secret",
     "claude-secret",
+    "gemini-secret",
     "ts-site",
     "",
     "",
@@ -532,6 +533,7 @@ def test_cloudshell_first_run_writes_everything(cloudshell):
         "DEFAULT_FROM_EMAIL": "hello@foxugly.com",
         "TURNSTILE_SECRET_KEY": "ts-secret",
         "ANTHROPIC_API_KEY": "claude-secret",
+        "GEMINI_API_KEY": "gemini-secret",
         "SENTRY_ENVIRONMENT": "production",
     }
     for key, want in expected.items():
@@ -542,7 +544,13 @@ def test_cloudshell_first_run_writes_everything(cloudshell):
     assert value(f"{f}/SENTRY_ENV") == "production"
     assert value(f"{f}/SENTRY_DSN") is None
     out = res.stdout + res.stderr
-    for secret in (DB_PW, "graph-secret", "ts-secret", "claude-secret"):
+    for secret in (
+        DB_PW,
+        "graph-secret",
+        "ts-secret",
+        "claude-secret",
+        "gemini-secret",
+    ):
         assert secret not in out
 
 
@@ -556,7 +564,7 @@ def test_cloudshell_rerun_with_empty_answers_only_adds_what_is_missing(cloudshel
     log.write_text("", encoding="utf-8")
     # No argument: the DB password is prompted; Enter keeps it, as for the secrets.
     dsn = "https://k@o1.ingest.de.sentry.io/2"
-    res = run(answers=("", "", "", "", "", "", "", dsn, ""))
+    res = run(answers=("", "", "", "", "", "", "", "", dsn, ""))
     assert res.returncode == 0, res.stderr
     assert [p.strip() for p in puts()] == ["/flashcards/prod/SENTRY_DSN"]
     assert value("/flashcards/prod/SENTRY_DSN") == dsn
@@ -582,7 +590,7 @@ def test_cloudshell_refuses_an_empty_db_password_on_a_first_run(cloudshell):
 @needs_bash
 def test_cloudshell_still_rejects_a_short_password(cloudshell):
     run, _, puts, _, _ = cloudshell
-    res = run("-", answers=("short", "", "", "", "", "", "", ""))
+    res = run("-", answers=("short", "", "", "", "", "", "", "", ""))
     assert res.returncode != 0
     assert "too short" in res.stderr
     assert puts() == []
