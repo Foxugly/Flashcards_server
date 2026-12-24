@@ -141,4 +141,4 @@ def test_water_polo_prompt_file_covers_every_card() -> None:
     assert sorted(data["cards"]) == [f"WP-{n:02d}" for n in range(1, 87)]
     assert data["image_guidelines"] and data["image_avoid"]
     assert all(20 < len(v) <= 4000 for v in data["cards"].values())
-    assert len(data["image_guidelines"]) <= 6000 and len(data["image_avoid"]) <= 2000
+    assert len(data["image_guidelines"]) <= 12000 and len(data["image_avoid"]) <= 2000

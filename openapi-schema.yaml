@@ -3085,7 +3085,7 @@ components:
           maxLength: 10
         image_guidelines:
           type: string
-          maxLength: 6000
+          maxLength: 12000
         image_avoid:
           type: string
           maxLength: 2000

@@ -35,7 +35,7 @@ def _require_owner(actor: Any, collection: Collection) -> None:
 
 
 #: Collection-wide illustration texts and their maximum length.
-IMAGE_TEXT_LIMITS = {"image_guidelines": 6000, "image_avoid": 2000}
+IMAGE_TEXT_LIMITS = {"image_guidelines": 12000, "image_avoid": 2000}
 
 
 @transaction.atomic

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -157,3 +158,26 @@ def test_command_loads_the_plan_next_to_the_file(env, tmp_path) -> None:
     (tmp_path / "plan.png").unlink()
     with pytest.raises(CommandError):
         load("--force")
+
+
+def test_versioned_plan_and_guidelines_are_accepted(env) -> None:
+    c, owner, _ = env
+    folder = Path(__file__).parents[1] / "data" / "image-prompts"
+    data = json.loads((folder / "reglement-wp.json").read_text(encoding="utf-8"))
+    set_plan(c, owner, (folder / data["image_plan"]).read_bytes())
+    coll_services.update_collection(
+        c, owner, data={k: data[k] for k in ("image_guidelines", "image_avoid")}
+    )
+    c.refresh_from_db()
+    assert c.image_plan.name.endswith(".png")
+    assert c.image_guidelines == data["image_guidelines"]
+
+
+def test_guidelines_limit(env) -> None:
+    c, owner, _ = env
+    api = client_for(owner)
+    url = f"/api/v1/collections/{c.slug}/"
+    ok = api.patch(url, {"image_guidelines": "x" * 12000}, format="json")
+    assert ok.status_code == 200, ok.content
+    too_long = api.patch(url, {"image_guidelines": "x" * 12001}, format="json")
+    assert too_long.status_code == 400
