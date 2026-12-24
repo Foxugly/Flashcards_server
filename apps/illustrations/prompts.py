@@ -10,13 +10,14 @@ from apps.collections_app.models import Collection
 
 #: First lines of the prompt when the collection has a reference plan.
 PLAN_GENERATION = (
-    "L'image jointe est le plan coté de référence, vu du dessus. Reprends exactement "
-    "ses positions, ses proportions et l'ordre de ses couleurs, mais ni son style ni "
-    "son point de vue : dessine la scène en perspective, dans le style demandé."
+    "L'image jointe est le plan de référence, à l'échelle. Reprends exactement ses "
+    "positions, ses proportions et l'ordre de ses couleurs, mais pas son style "
+    "schématique : dessine une seule scène, en perspective, avec le cadrage et le "
+    "style demandés. N'ajoute rien que le plan contredit."
 )
 PLAN_RETOUCH = (
-    "La première image jointe est celle à modifier. La seconde est le plan coté de "
-    "référence, vu du dessus : ne la dessine pas, sers-t'en seulement pour placer "
+    "La première image jointe est celle à modifier. La seconde est le plan de "
+    "référence, à l'échelle : ne la dessine pas, sers-t'en seulement pour placer "
     "correctement ce que la consigne demande de corriger."
 )
 

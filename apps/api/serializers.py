@@ -92,7 +92,7 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
     code_digits = serializers.IntegerField(required=False)
     code_prefix = serializers.CharField(required=False, max_length=10)
     image_guidelines = serializers.CharField(
-        required=False, allow_blank=True, max_length=6000, trim_whitespace=False
+        required=False, allow_blank=True, max_length=12000, trim_whitespace=False
     )
     image_avoid = serializers.CharField(
         required=False, allow_blank=True, max_length=2000, trim_whitespace=False
