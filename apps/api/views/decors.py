@@ -9,6 +9,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_field
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -221,7 +222,18 @@ class DecorValidateView(_DecorView):
         return self.out(request, decor_id)
 
 
+class _AnyAccept(DefaultContentNegotiation):
+    """The view answers an image itself; `Accept: image/jpeg` is not a 406."""
+
+    def select_renderer(
+        self, request: Request, renderers: Any, format_suffix: str | None = None
+    ) -> Any:
+        return renderers[0], renderers[0].media_type
+
+
 class DecorPreviewView(_DecorView):
+    content_negotiation_class = _AnyAccept
+
     @extend_schema(
         operation_id="decors_preview",
         request=DecorViewSerializer,

@@ -422,7 +422,8 @@ def test_routes(
     assert api.post(f"{one}base/", {"image": base}).json()["base_url"]
     assert api.delete(f"{one}base/").json()["base_url"] is None
 
-    seen = api.post(f"{url}preview/", VIEW, format="json")
+    # What the SPA's generated client sends for a binary answer.
+    seen = api.post(f"{url}preview/", VIEW, format="json", HTTP_ACCEPT="image/jpeg")
     assert (seen.status_code, seen["Content-Type"]) == (200, "image/jpeg")
     assert Image.open(io.BytesIO(seen.content)).width == 960
 
