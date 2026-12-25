@@ -58,13 +58,9 @@ ONLY_THE_SCENE = (
     "un autre cadrage, garde celui du décor."
 )
 RETOUCH = (
-    "La première image jointe est celle à modifier. La seconde est le plan de "
-    "référence, à l'échelle : ne la dessine pas, sers-t'en seulement pour placer "
-    "correctement ce que la consigne demande de corriger."
+    "Modifie l'image jointe en appliquant uniquement la consigne suivante. Garde "
+    "tout le reste identique : composition, cadrage, personnages, couleurs, style."
 )
-
-
-#: Drawing a backdrop from the to-scale drawing, then a scene on the backdrop.
 
 
 def _section(title: str, text: str) -> str:

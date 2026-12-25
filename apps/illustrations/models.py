@@ -11,7 +11,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import Q, Value
 from django.utils import timezone
 
 from apps.cards.models import card_image_path
@@ -76,6 +76,8 @@ class DecorImage(models.Model):
     #: The decor's text and view when this version was made.
     text = models.TextField(blank=True, default="")
     view = models.JSONField(null=True, blank=True)
+    #: The owner's drawing it was made from (its file name), "" with a view.
+    base_name = models.CharField(max_length=200, blank=True, default="")
     #: What the automatic check found: `[{kind, severity, detail}]`.
     problems = models.JSONField(default=list, blank=True)
     model = models.CharField(max_length=80, blank=True, default="")
@@ -135,8 +137,13 @@ class CardImage(models.Model):
         DecorImage, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     #: The automatic check: "" = not checked, ok, or doubt (see `problems`).
-    review = models.CharField(max_length=8, choices=REVIEWS, blank=True, default="")
-    problems = models.JSONField(default=list, blank=True)
+    #: `db_default`: the previous release still inserts rows during a deploy.
+    review = models.CharField(
+        max_length=8, choices=REVIEWS, blank=True, default="", db_default=""
+    )
+    problems = models.JSONField(
+        default=list, blank=True, db_default=Value([], models.JSONField())
+    )
     #: SHA-256 of the deck file (`deck` rows only).
     source_sha256 = models.CharField(max_length=64, blank=True, default="")
     created_by = models.ForeignKey(

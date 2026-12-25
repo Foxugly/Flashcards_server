@@ -44,13 +44,13 @@ class AIBadOutput(APIException):
     default_detail = "The AI service returned an unusable answer. Please retry."
 
 
-def _client(*, background: bool = False) -> Any:
+def _client(*, background: bool = False, timeout: float | None = None) -> Any:
     if background:
         # Off the request (background thread): long calls, a few retries.
         return anthropic.Anthropic(
             api_key=settings.ANTHROPIC_API_KEY,
-            timeout=settings.ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS,
-            max_retries=2,
+            timeout=timeout or settings.ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS,
+            max_retries=1 if timeout else 2,
         )
     return anthropic.Anthropic(
         api_key=settings.ANTHROPIC_API_KEY,
@@ -101,15 +101,17 @@ def call_json(
     record: Callable[[Any, str], None],
     check: Callable[[dict[str, Any]], bool] = lambda _data: True,
     background: bool = False,
+    timeout: float | None = None,
 ) -> dict[str, Any]:
     """One Messages call whose answer must match `schema` (and pass `check`).
 
+    `timeout` (background only) bounds a call that a person waits for: one retry.
     `record(response, outcome)` runs once for every call Anthropic answered: it is
     billed, whatever the outcome."""
     if not settings.ANTHROPIC_API_KEY:
         raise AINotConfigured()
     try:
-        response = _client(background=background).beta.messages.create(
+        response = _client(background=background, timeout=timeout).beta.messages.create(
             model=settings.ANTHROPIC_MODEL,
             max_tokens=max_tokens,
             betas=[FALLBACK_BETA],

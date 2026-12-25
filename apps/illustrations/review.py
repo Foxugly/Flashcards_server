@@ -10,7 +10,7 @@ import base64
 import io
 import json
 import logging
-from typing import Any
+from typing import Any, NamedTuple
 
 from PIL import Image
 from rest_framework.exceptions import APIException
@@ -23,6 +23,15 @@ from apps.illustrations.models import CardImage
 LOGGER = logging.getLogger(__name__)
 
 Problem = dict[str, str]
+
+
+class Verdict(NamedTuple):
+    review: str
+    problems: list[Problem]
+    #: Claude looked at the people; False: only the lines were checked.
+    complete: bool
+
+
 ERROR, MINOR = "error", "minor"
 
 FIELD_PROBLEMS = {
@@ -64,6 +73,8 @@ CHECK_SCHEMA: dict[str, Any] = {
 
 #: Wide enough to read a cap number, small enough to be cheap.
 _CLAUDE_WIDTH = 1568
+#: With one retry; two drawings and two checks must stay under `jobs.STALE_AFTER`.
+TIMEOUT_SECONDS = 120
 
 
 def field_problems(view: dict[str, Any] | None, data: bytes) -> list[Problem]:
@@ -93,9 +104,9 @@ def _block(data: bytes) -> dict[str, Any]:
     }
 
 
-def examine(row: CardImage, data: bytes, decor: bytes) -> tuple[str, list[Problem]]:
-    """`(review, problems)`; review is "" when Claude could not look at it and the
-    field is right: the image is then simply not checked."""
+def examine(row: CardImage, data: bytes, decor: bytes) -> Verdict:
+    """`review` is "" when Claude could not look at it and the field is right: the
+    image is then simply not checked."""
     version = row.decor_image
     assert version is not None  # noqa: S101 - only called for a scene on a backdrop
     problems = field_problems(version.view, data)
@@ -115,15 +126,16 @@ def examine(row: CardImage, data: bytes, decor: bytes) -> tuple[str, list[Proble
             max_tokens=8000,
             record=recorder(row.created_by, collection, "check_image"),
             background=True,
+            timeout=TIMEOUT_SECONDS,
         )
     except APIException as exc:
         LOGGER.warning("Card image %s not checked by Claude: %s", row.pk, exc)
-        return (CardImage.DOUBT if problems else ""), problems
+        return Verdict(CardImage.DOUBT if problems else "", problems, complete=False)
     problems += [
         {k: str(p[k])[:500] for k in ("kind", "severity", "detail")}
         for p in answer["problems"]
     ]
-    return (CardImage.DOUBT if problems else CardImage.OK), problems
+    return Verdict(CardImage.DOUBT if problems else CardImage.OK, problems, True)
 
 
 def errors(problems: list[Problem]) -> list[str]:

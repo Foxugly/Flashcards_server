@@ -170,12 +170,12 @@ def _draw_on_decor(row: CardImage) -> None:
         raise gemini.GeminiError("image_ai_refused")
     if row.parent is not None:
         content, row.model = _ask(row, jobs.attachment(row.parent.file), None)
-        _keep(row, content, *_examined(row, content, backdrop[0]))
+        _keep(row, content, _examined(row, content, backdrop[0]))
         return
     scale = decors.scale_image(version)
     content, row.model = _ask(row, backdrop, scale)
-    verdict, problems = _examined(row, content, backdrop[0])
-    faults = review.errors(problems)
+    verdict = _examined(row, content, backdrop[0])
+    faults = review.errors(verdict.problems)
     if faults:
         first = (row.prompt, row.model)
         row.prompt = _scene_prompt(row.card.collection, version, row.scene, faults)
@@ -190,16 +190,17 @@ def _draw_on_decor(row: CardImage) -> None:
                 jobs.bill(row.created_by, collection, exc.usage, _kind(row), "refused")
             row.prompt, row.model = first
         else:
-            new_verdict, new_problems = _examined(row, again, backdrop[0])
-            # Not checked ("") is not better than known faults.
-            if new_verdict and len(review.errors(new_problems)) <= len(faults):
-                content, verdict, problems = again, new_verdict, new_problems
+            second = _examined(row, again, backdrop[0])
+            # Faults nobody looked for are not absent.
+            comparable = second.complete or not verdict.complete
+            if comparable and len(review.errors(second.problems)) <= len(faults):
+                content, verdict = again, second
             else:
                 row.prompt, row.model = first
-    _keep(row, content, verdict, problems)
+    _keep(row, content, verdict)
 
 
-def _examined(row: CardImage, content: Any, backdrop: bytes) -> tuple[str, list[Any]]:
+def _examined(row: CardImage, content: Any, backdrop: bytes) -> review.Verdict:
     data = content.read()
     content.seek(0)
     out = review.examine(row, data, backdrop)
@@ -207,8 +208,8 @@ def _examined(row: CardImage, content: Any, backdrop: bytes) -> tuple[str, list[
     return out
 
 
-def _keep(row: CardImage, content: Any, verdict: str, problems: list[Any]) -> None:
-    row.review, row.problems = verdict, problems
+def _keep(row: CardImage, content: Any, verdict: review.Verdict) -> None:
+    row.review, row.problems = verdict.review, verdict.problems
     jobs.finish(row, content, ("review", "problems", "prompt"))
 
 

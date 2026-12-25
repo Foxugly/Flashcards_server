@@ -11,6 +11,8 @@ from typing import Any
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
+from django.db import connection
+from django.utils import timezone
 from PIL import Image
 
 from apps.ai import client as ai_client
@@ -18,7 +20,7 @@ from apps.ai import gemini
 from apps.ai.models import AIUsage
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
-from apps.illustrations import decors, field, prompts, services
+from apps.illustrations import decors, field, jobs, prompts, services
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from tests.factories import client_for, make_collection, make_member
 from tests.test_illustrations_services import (  # noqa: F401 - fixtures
@@ -283,6 +285,62 @@ def test_without_claude_the_field_alone_is_checked(
     assert row.problems[0]["kind"] == "field"
 
 
+def test_an_unchecked_second_try_never_replaces_a_checked_first(
+    env, card, decor, fake, claude, run, monkeypatch
+) -> None:
+    fake.data = drawing()
+    claude.answers = [{"problems": [RED_CAP, RED_CAP]}]
+    real, seen = services.review.call_json, []
+
+    def once(**kw: Any) -> Any:
+        seen.append(kw)
+        if len(seen) == 2:
+            raise ai_client.AIUnavailable()
+        return real(**kw)
+
+    monkeypatch.setattr(services.review, "call_json", once)
+
+    def spoil() -> None:
+        if len(fake.calls) == 2:
+            fake.data = jpeg((320, 180))  # one field error, people not looked at
+
+    fake.during = spoil
+    row = run(services.start_generation, card, env[2])
+    assert (len(fake.calls), row.problems) == (2, [RED_CAP, RED_CAP])
+
+
+def test_the_longest_job_ends_before_it_is_called_stale(settings) -> None:
+    drawing_, checking = (
+        settings.GEMINI_TIMEOUT_SECONDS,
+        services.review.TIMEOUT_SECONDS * 2,
+    )
+    assert 2 * (drawing_ + checking) < jobs.STALE_AFTER.total_seconds()
+
+
+def test_another_base_drawing_makes_the_decor_outdated(env, decor) -> None:
+    c, owner, _ = env
+    decor = decors.set_base(decor, owner, SimpleUploadedFile("a.jpg", jpeg()))
+    image = decors.add_image(decor, owner, SimpleUploadedFile("d.jpg", drawing()))
+    decors.validate_image(image, owner)
+    url = f"/api/v1/collections/{c.slug}/decors/"
+    assert client_for(owner).get(url).json()[0]["outdated"] is False
+    decors.set_base(decor, owner, SimpleUploadedFile("b.jpg", jpeg((64, 36))))
+    assert client_for(owner).get(url).json()[0]["outdated"] is True
+
+
+def test_the_previous_release_can_still_insert_images(card) -> None:
+    """Its INSERT does not name the new columns (deploy, rollback)."""
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO illustrations_cardimage (card_id, file, origin, state, error,"
+            " scene, instruction, prompt, model, source_sha256, created_at)"
+            " VALUES (%s, '', 'upload', 'ready', '', '', '', '', '', '', %s)",
+            [card.pk, timezone.now()],
+        )
+    row = card.images.get()
+    assert (row.review, row.problems) == ("", [])
+
+
 def test_a_retouch_is_checked_but_not_redone(
     env, card, decor, fake, claude, run
 ) -> None:
@@ -292,6 +350,7 @@ def test_a_retouch_is_checked_but_not_redone(
     row = run(services.start_retouch, parent, env[2], instruction="Plus près")
     assert len(fake.calls) == 2
     assert fake.calls[1]["plan"] is None
+    assert "seconde" not in fake.calls[1]["prompt"]
     assert (row.decor_image, row.problems) == (parent.decor_image, [RED_CAP])
 
 

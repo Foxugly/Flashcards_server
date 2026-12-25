@@ -187,6 +187,7 @@ def add_image(decor: Decor, actor: Any, upload: Any) -> DecorImage:
         decor=decor,
         text=decor.prompt,
         view=_checked_view(decor),
+        base_name=decor.base.name or "",
         problems=problems,
         created_by=actor,
         finished_at=timezone.now(),
@@ -216,6 +217,7 @@ def start_decor(decor: Decor, actor: Any) -> DecorImage:
         state=DecorImage.RUNNING,
         text=decor.prompt,
         view=_checked_view(decor),
+        base_name=decor.base.name or "",
         model=settings.GEMINI_IMAGE_MODEL,
         created_by=actor,
     )

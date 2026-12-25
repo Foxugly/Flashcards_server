@@ -79,7 +79,9 @@ class DecorOutSerializer(serializers.Serializer[Any]):
     def get_outdated(self, obj: Any) -> bool:
         view = None if obj.base else obj.view
         return bool(obj.current) and (
-            obj.current.text != obj.prompt or obj.current.view != view
+            obj.current.text != obj.prompt
+            or obj.current.view != view
+            or obj.current.base_name != (obj.base.name or "")
         )
 
     def get_cards(self, obj: Any) -> int:
