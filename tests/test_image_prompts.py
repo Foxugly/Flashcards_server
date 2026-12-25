@@ -142,3 +142,22 @@ def test_water_polo_prompt_file_covers_every_card() -> None:
     assert data["image_guidelines"] and data["image_avoid"]
     assert all(20 < len(v) <= 4000 for v in data["cards"].values())
     assert len(data["image_guidelines"]) <= 12000 and len(data["image_avoid"]) <= 2000
+
+
+def test_water_polo_scenes_do_not_repeat_the_collection_or_the_decor() -> None:
+    """Caps, framing, venue and the « À éviter » list are written once, not per card."""
+    import re
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parent.parent / "data/image-prompts/reglement-wp.json"
+    )
+    cards = json.loads(path.read_text(encoding="utf-8"))["cards"]
+    repeated = re.compile(
+        r"bonnet (rouge|blanc|bleu)|lisible|premier plan|arrière-plan|trois quarts"
+        r"|^Vue|vue (en|mi|large)|adulte|en blanc|pas d.arbitre|pas de (carton|geste"
+        r"|drapeau|texte|sang|flèche|tableau|chronom|sifflet)|flotteurs",
+        re.IGNORECASE,
+    )
+    assert {k: m[0] for k, v in cards.items() if (m := repeated.search(v))} == {}
+    assert {k: len(v) for k, v in cards.items() if len(v) > 500} == {}
