@@ -29,8 +29,12 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
 - `apps/illustrations`: `CardImage`, the gallery of a card (deck, upload, generated, retouched).
   Gemini (`apps/ai/gemini.py`, Interactions API over httpx, `store: false`) draws the saved scene or
   retouches an image on a background thread; `adapt_scene` = Claude rewrites the scene (nothing saved).
-  A row `running` for 10 min is marked failed (`interrupted`). `Flashcard.image` stays the only source
+  A row `running` for 20 min is marked failed (`interrupted`). `Flashcard.image` stays the only source
   of the displayed image: only `cards.services.use_image` switches it (logged, no file copy).
+  **Decors** (`Decor`, `DecorImage`, `decors.py`): empty backdrops drawn from `field.py` (the to-scale field,
+  the only place where dimensions live), validated by the owner; a card with a decor has its scene drawn on
+  it, then checked (`review.py`: lines by code, people by Claude), with one automatic second try.
+  Design: `docs/superpowers/specs/2026-12-25-decors-design.md`.
 - `apps/references`: reference documents (a PDF is transcribed to Markdown by Claude, 8 pages
   per call, on a background thread — the file itself is not kept), card checks (`CheckRun`,
   `CardCheck`): answer + explanation of every language against the documents (cached), plus
@@ -73,6 +77,8 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   --actor <owner email>` fills only empty fields (`--force` overwrites, `--dry-run` first).
   `image_plan` (owner, Configuration screen or the same file) = scaled plan of the field, sent to Gemini
   after the prompt with every generation and retouch; a wrong plan makes every image wrong.
+  The same file loads the `decors` (images in `data/image-prompts/decors/`, never validated by the
+  command) and `card_decors`; codes match by number (WP-06 = WP-006).
 - Illustrations: in the card editor (`GEMINI_API_KEY` in SSM, about $0.07 an image, `THROTTLE_AI_IMAGE`),
   or from Claude Code with the `nano-banana` MCP server: `docs/illustrations-nano-banana.md`. Tests
   never call Gemini (`tests/conftest.py` empties the key).

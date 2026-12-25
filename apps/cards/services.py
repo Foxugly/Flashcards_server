@@ -29,7 +29,7 @@ from apps.collections_app.models import (
 from apps.collections_app.permissions import can_edit, is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
 from apps.collections_app.workflow import can_take, initial_status
-from apps.illustrations.models import CardImage
+from apps.illustrations.models import CardImage, Decor
 
 __all__ = [
     "ServiceError",
@@ -88,6 +88,17 @@ def _category(collection: Collection, category_id: Any) -> Category | None:
     return category
 
 
+def _decor(collection: Collection, decor_id: Any) -> Decor | None:
+    if decor_id is None:
+        return None
+    decor = Decor.objects.filter(pk=decor_id, collection=collection).first()
+    if decor is None:
+        raise ServiceError(
+            "decor_not_in_collection", "This decor does not belong to the collection."
+        )
+    return decor
+
+
 def _write_texts(
     obj: Any,
     fields: tuple[str, ...],
@@ -132,6 +143,7 @@ def _card_snapshot(card: Flashcard) -> dict[str, Any]:
         "category": card.category_id,
         "level": card.level,
         "image_prompt": card.image_prompt,
+        "decor": card.decor_id,
         "status": card.status.key,
         "active": card.active,
         "translations": texts(card, CARD_TEXT_FIELDS),
@@ -268,6 +280,7 @@ def create_card(
     answers: list[dict[str, Any]] | None = None,
     number: int | None = None,
     image_prompt: str = "",
+    decor: Any = None,
 ) -> Flashcard:
     """`number`: owner only (an import keeps its ids); otherwise last_number + 1."""
     _require_editor(actor, collection)
@@ -282,6 +295,7 @@ def create_card(
         number=number,
         code=format_code(collection, number),
         image_prompt=image_prompt,
+        decor=_decor(collection, decor),
         category=_category(collection, category_id),
         level=_check_level(collection, level),
         status=initial_status(collection),
@@ -314,6 +328,7 @@ def clone_card(card: Flashcard, actor: Any) -> Flashcard:
         number=number,
         code=format_code(collection, number),
         image_prompt=src.image_prompt,
+        decor_id=src.decor_id,
         category_id=src.category_id,
         level=src.level,
         status=initial_status(collection),
@@ -386,6 +401,17 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
             flashcard=fresh,
         )
         fresh.image_prompt = image_prompt
+    if "decor" in data:
+        decor = _decor(collection, data["decor"])
+        rec.field(
+            fresh,
+            "decor",
+            fresh.decor_id,
+            getattr(decor, "pk", None),
+            object_type="flashcard",
+            flashcard=fresh,
+        )
+        fresh.decor = decor
     if "level" in data:
         level = _check_level(collection, data["level"])
         rec.field(

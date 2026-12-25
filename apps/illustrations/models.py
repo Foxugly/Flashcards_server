@@ -6,6 +6,9 @@ when its file is that one. A file is never copied when the card switches image.
 
 from __future__ import annotations
 
+import os
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -19,6 +22,83 @@ def gallery_path(instance: CardImage, filename: str) -> str:
     return card_image_path(instance.card, filename)
 
 
+def decor_path(instance: Decor | DecorImage, filename: str) -> str:
+    """A fresh name per file: nothing is ever overwritten."""
+    decor = instance if isinstance(instance, Decor) else instance.decor
+    ext = os.path.splitext(filename or "")[1].lower()
+    return f"decors/{decor.collection_id}/{uuid.uuid4().hex}{ext}"
+
+
+class Decor(models.Model):
+    """An empty backdrop of the collection: the cards' scenes are drawn on it.
+
+    Its field comes from `view` (a camera on the to-scale field, `field.View`), or from
+    an image the owner sent (`base`). `current` is the version the owner validated: a
+    new prompt or a new try changes nothing until it is validated in turn.
+    """
+
+    collection = models.ForeignKey(
+        "collections_app.Collection", on_delete=models.CASCADE, related_name="decors"
+    )
+    name = models.CharField(max_length=80)
+    prompt = models.TextField(blank=True, default="")
+    view = models.JSONField(null=True, blank=True)
+    base = models.FileField(upload_to=decor_path, blank=True, max_length=200)
+    current = models.ForeignKey(
+        "DecorImage", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["collection", "name"], name="decor_name_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class DecorImage(models.Model):
+    """One version of a backdrop."""
+
+    RUNNING, READY, FAILED = "running", "ready", "failed"
+    STATES = [(RUNNING, RUNNING), (READY, READY), (FAILED, FAILED)]
+
+    decor = models.ForeignKey(Decor, on_delete=models.CASCADE, related_name="images")
+    file = models.FileField(upload_to=decor_path, blank=True, max_length=200)
+    state = models.CharField(max_length=8, choices=STATES, default=READY)
+    error = models.CharField(max_length=40, blank=True, default="")
+    #: The decor's text and view when this version was made.
+    text = models.TextField(blank=True, default="")
+    view = models.JSONField(null=True, blank=True)
+    #: What the automatic check found: `[{kind, severity, detail}]`.
+    problems = models.JSONField(default=list, blank=True)
+    model = models.CharField(max_length=80, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["decor"],
+                condition=Q(state="running"),
+                name="decorimage_one_running_per_decor",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.state} (decor {self.decor_id})"
+
+
 class CardImage(models.Model):
     DECK, UPLOAD, GENERATED, RETOUCHED = "deck", "upload", "generated", "retouched"
     ORIGINS = [
@@ -29,6 +109,8 @@ class CardImage(models.Model):
     ]
     RUNNING, READY, FAILED = "running", "ready", "failed"
     STATES = [(RUNNING, RUNNING), (READY, READY), (FAILED, FAILED)]
+    OK, DOUBT = "ok", "doubt"
+    REVIEWS = [(OK, OK), (DOUBT, DOUBT)]
 
     card = models.ForeignKey(
         "cards.Flashcard", on_delete=models.CASCADE, related_name="images"
@@ -48,6 +130,13 @@ class CardImage(models.Model):
     #: The full text sent to the model.
     prompt = models.TextField(blank=True, default="")
     model = models.CharField(max_length=80, blank=True, default="")
+    #: The backdrop version it was drawn on.
+    decor_image = models.ForeignKey(
+        DecorImage, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    #: The automatic check: "" = not checked, ok, or doubt (see `problems`).
+    review = models.CharField(max_length=8, choices=REVIEWS, blank=True, default="")
+    problems = models.JSONField(default=list, blank=True)
     #: SHA-256 of the deck file (`deck` rows only).
     source_sha256 = models.CharField(max_length=64, blank=True, default="")
     created_by = models.ForeignKey(

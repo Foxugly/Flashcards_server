@@ -8,17 +8,13 @@ from __future__ import annotations
 
 import json
 import logging
-import mimetypes
-from datetime import timedelta
 from typing import Any
 
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
 
 from apps.ai import gemini
 from apps.ai.client import call_json
-from apps.ai.models import AIUsage
 from apps.ai.usage import recorder
 from apps.cards.images import clean_generated
 from apps.cards.models import Flashcard
@@ -26,15 +22,11 @@ from apps.cards.services import IMAGE_PROMPT_MAX
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import can_edit
-from apps.illustrations import prompts
-from apps.illustrations.models import CardImage
+from apps.illustrations import decors, jobs, prompts, review
+from apps.illustrations.models import CardImage, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
 LOGGER = logging.getLogger(__name__)
-
-#: Longer than two calls at their timeout: past it, the worker died (deploy).
-STALE_AFTER = timedelta(minutes=10)
-MAX_RUNNING = 4
 
 SCENE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -42,14 +34,15 @@ SCENE_SCHEMA: dict[str, Any] = {
     "required": ["scene"],
     "additionalProperties": False,
 }
-
-
-def mark_stale(collection: Collection) -> None:
-    CardImage.objects.filter(
-        card__collection=collection,
-        state=CardImage.RUNNING,
-        created_at__lt=timezone.now() - STALE_AFTER,
-    ).update(state=CardImage.FAILED, error="interrupted", finished_at=timezone.now())
+SCENE_CHECK_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "problems": {"type": "array", "items": {"type": "string"}},
+        "scene": {"type": "string"},
+    },
+    "required": ["problems", "scene"],
+    "additionalProperties": False,
+}
 
 
 def _require_open(card: Flashcard, actor: Any) -> None:
@@ -60,19 +53,38 @@ def _require_open(card: Flashcard, actor: Any) -> None:
 
 
 def start_generation(card: Flashcard, actor: Any) -> CardImage:
-    """An image of the card's saved scene."""
+    """An image of the card's saved scene, on its backdrop when it has one."""
     _require_open(card, actor)
     scene = card.image_prompt
     if not scene.strip():
         raise ServiceError("image_scene_missing", "Describe the scene first.")
+    decor = card.decor
+    if decor is not None and decor.current is None:
+        raise ServiceError("decor_not_ready", "This decor has no validated image yet.")
+    version = decor.current if decor is not None else None
+    collection = card.collection
     return _start(
         CardImage(
             card=card,
             origin=CardImage.GENERATED,
             scene=scene,
-            prompt=prompts.generation(card.collection, scene),
+            decor_image=version,
+            prompt=_scene_prompt(collection, version, scene, []),
             created_by=actor,
         )
+    )
+
+
+def _scene_prompt(
+    collection: Collection,
+    version: DecorImage | None,
+    scene: str,
+    problems: list[str],
+) -> str:
+    if version is None:
+        return prompts.generation(collection, scene)
+    return prompts.on_decor(
+        collection, version.text, scene, problems, scaled=version.view is not None
     )
 
 
@@ -84,6 +96,7 @@ def start_retouch(image: CardImage, actor: Any, *, instruction: str) -> CardImag
         raise ServiceError(
             "image_not_retouchable", "Only a finished JPEG, PNG or WebP image."
         )
+    version = image.decor_image
     return _start(
         CardImage(
             card=card,
@@ -91,7 +104,10 @@ def start_retouch(image: CardImage, actor: Any, *, instruction: str) -> CardImag
             parent=image,
             scene=image.scene,
             instruction=instruction,
-            prompt=prompts.retouch(card.collection, instruction),
+            decor_image=version,
+            prompt=prompts.retouch(
+                card.collection, instruction, with_plan=version is None
+            ),
             created_by=actor,
         )
     )
@@ -104,19 +120,9 @@ def can_retouch(image: CardImage) -> bool:
 
 @transaction.atomic
 def _start(row: CardImage) -> CardImage:
-    if not settings.GEMINI_API_KEY:
-        raise ServiceError(
-            "image_ai_not_configured", "The image service is not configured.", 503
-        )
-    collection = row.card.collection
-    # One start at a time per collection: a double click must not bill twice.
-    Collection.objects.select_for_update().get(pk=collection.pk)
-    mark_stale(collection)
-    running = CardImage.objects.filter(
-        card__collection=collection, state=CardImage.RUNNING
-    )
-    if running.filter(card=row.card).exists() or running.count() >= MAX_RUNNING:
-        raise ServiceError("image_running", "An image is already on its way.", 409)
+    jobs.require_room(row.card.collection)
+    if CardImage.objects.filter(card=row.card, state=CardImage.RUNNING).exists():
+        raise jobs.already_running()
     row.state = CardImage.RUNNING
     row.model = settings.GEMINI_IMAGE_MODEL
     row.save()
@@ -126,83 +132,139 @@ def _start(row: CardImage) -> CardImage:
 
 
 def _run(pk: int) -> None:
-    row = CardImage.objects.select_related("card__collection", "parent").get(pk=pk)
-    try:
-        _generate(row)
-    except gemini.GeminiError as exc:
-        refresh_connection()
-        if exc.usage is not None:
-            _bill(row, exc.usage, "refused")
-        _fail(row, exc.code)
-    except Exception:  # noqa: BLE001 - whatever happens, never a row stuck running
-        LOGGER.exception("Card image %s failed", pk)
-        refresh_connection()
-        _fail(row, "image_ai_unavailable")
+    row = CardImage.objects.select_related(
+        "card__collection", "parent", "decor_image", "created_by"
+    ).get(pk=pk)
+    job = _draw if row.decor_image is None else _draw_on_decor
+    jobs.guarded(row, lambda: job(row), kind=_kind(row))
 
 
-def _generate(row: CardImage) -> None:
-    source = _attachment(row.parent.file) if row.parent is not None else None
-    plan = _attachment(row.card.collection.image_plan)
-    result = gemini.generate(row.prompt, image=source, plan=plan)
+def _kind(row: CardImage) -> str:
+    retouched = row.origin == CardImage.RETOUCHED
+    return "retouch_image" if retouched else "generate_image"
+
+
+def _ask(row: CardImage, image: Any, plan: Any) -> tuple[Any, str]:
+    """One billed Gemini call: the cleaned file and the model's name."""
+    result = gemini.generate(row.prompt, image=image, plan=plan)
     # The call may last minutes: the database may have dropped the connection.
     refresh_connection()
-    _bill(row, result, "ok")
-    try:
-        content = clean_generated(result.data)
-    except ServiceError as exc:
-        LOGGER.warning("Gemini returned an unusable image: %s", exc.detail)
-        raise gemini.GeminiError("image_ai_refused") from exc
-    # Written even if the row was marked stale meanwhile: the image is paid.
-    row.file.save(content.name, content, save=False)
-    row.state, row.error, row.model = CardImage.READY, "", result.model[:80]
-    row.finished_at = timezone.now()
-    row.save(update_fields=["file", "state", "error", "model", "finished_at"])
+    jobs.bill(row.created_by, row.card.collection, result, _kind(row), "ok")
+    return jobs.cleaned(result, clean_generated), result.model[:80]
 
 
-def _attachment(file: Any) -> tuple[bytes, str] | None:
-    if not file:
-        return None
-    with file.open("rb") as f:
-        return f.read(), mimetypes.guess_type(file.name)[0] or "image/jpeg"
+def _draw(row: CardImage) -> None:
+    source = jobs.attachment(row.parent.file) if row.parent is not None else None
+    plan = jobs.attachment(row.card.collection.image_plan)
+    content, row.model = _ask(row, source, plan)
+    jobs.finish(row, content)
 
 
-def _bill(row: CardImage, usage: gemini.GeminiImage, outcome: str) -> None:
-    retouched = row.origin == CardImage.RETOUCHED
-    AIUsage.objects.create(
-        user=row.created_by,
-        collection=row.card.collection,
-        kind="retouch_image" if retouched else "generate_image",
-        model=usage.model[:80],
-        input_tokens=usage.input_tokens,
-        output_tokens=usage.output_tokens,
-        outcome=outcome,
+def _draw_on_decor(row: CardImage) -> None:
+    """Draw, check, and draw once more when the check finds an error; the better of
+    the two is kept, with what is still wrong. A retouch is checked, never redone."""
+    version = row.decor_image
+    assert version is not None  # noqa: S101 - see `_run`
+    backdrop = jobs.attachment(version.file)
+    if backdrop is None:
+        raise gemini.GeminiError("image_ai_refused")
+    if row.parent is not None:
+        content, row.model = _ask(row, jobs.attachment(row.parent.file), None)
+        _keep(row, content, *_examined(row, content, backdrop[0]))
+        return
+    scale = decors.scale_image(version)
+    content, row.model = _ask(row, backdrop, scale)
+    verdict, problems = _examined(row, content, backdrop[0])
+    faults = review.errors(problems)
+    if faults:
+        first = (row.prompt, row.model)
+        row.prompt = _scene_prompt(row.card.collection, version, row.scene, faults)
+        try:
+            again, row.model = _ask(row, backdrop, scale)
+        except gemini.GeminiError as exc:
+            # The first image is paid and usable: keep it.
+            LOGGER.warning("Second try of card image %s: %s", row.pk, exc.code)
+            refresh_connection()
+            if exc.usage is not None:
+                collection = row.card.collection
+                jobs.bill(row.created_by, collection, exc.usage, _kind(row), "refused")
+            row.prompt, row.model = first
+        else:
+            new_verdict, new_problems = _examined(row, again, backdrop[0])
+            # Not checked ("") is not better than known faults.
+            if new_verdict and len(review.errors(new_problems)) <= len(faults):
+                content, verdict, problems = again, new_verdict, new_problems
+            else:
+                row.prompt, row.model = first
+    _keep(row, content, verdict, problems)
+
+
+def _examined(row: CardImage, content: Any, backdrop: bytes) -> tuple[str, list[Any]]:
+    data = content.read()
+    content.seek(0)
+    out = review.examine(row, data, backdrop)
+    refresh_connection()
+    return out
+
+
+def _keep(row: CardImage, content: Any, verdict: str, problems: list[Any]) -> None:
+    row.review, row.problems = verdict, problems
+    jobs.finish(row, content, ("review", "problems", "prompt"))
+
+
+def check_scene(
+    card: Flashcard, actor: Any, *, scene: str, decor_id: int | None
+) -> dict[str, Any]:
+    """What contradicts the guidelines, the backdrop or the card, and the scene
+    corrected; nothing is saved."""
+    _require_open(card, actor)
+    collection = card.collection
+    decor = collection.decors.filter(pk=decor_id).first()
+    if decor_id is not None and decor is None:
+        raise ServiceError(
+            "decor_not_in_collection", "This decor does not belong to the collection."
+        )
+    data = {
+        "scene": scene,
+        "decor": (decor.current.text if decor.current else decor.prompt)
+        if decor
+        else "",
+        "card": _card_texts(card),
+    }
+
+    def usable(answer: dict[str, Any]) -> bool:
+        return 0 < len(answer["scene"].strip()) <= IMAGE_PROMPT_MAX
+
+    answer = call_json(
+        system=prompts.scene_check_system(collection),
+        user=json.dumps(data, ensure_ascii=False),
+        schema=SCENE_CHECK_SCHEMA,
+        max_tokens=8000,
+        record=recorder(actor, collection, "check_scene"),
+        check=usable,
     )
+    problems = [p.strip() for p in answer["problems"] if p.strip()]
+    return {
+        "problems": problems,
+        "scene": answer["scene"].strip() if problems else scene,
+    }
 
 
-def _fail(row: CardImage, code: str) -> None:
-    CardImage.objects.filter(pk=row.pk).update(
-        state=CardImage.FAILED, error=code, finished_at=timezone.now()
-    )
+def _card_texts(card: Flashcard) -> dict[str, str]:
+    lang = card.collection.reference_language
+    return {
+        "title": card.title_in(lang),
+        "content": card.safe_translation_getter("content", language_code=lang) or "",
+        "explanation": card.safe_translation_getter("explanation", language_code=lang)
+        or "",
+    }
 
 
 def adapt_scene(card: Flashcard, actor: Any, *, scene: str, instruction: str) -> str:
     """The scene rewritten by Claude as the instruction asks; nothing is saved."""
     _require_open(card, actor)
     collection = card.collection
-    lang = collection.reference_language
-    data = {
-        "scene": scene,
-        "instruction": instruction,
-        "card": {
-            "title": card.title_in(lang),
-            "content": card.safe_translation_getter("content", language_code=lang)
-            or "",
-            "explanation": card.safe_translation_getter(
-                "explanation", language_code=lang
-            )
-            or "",
-        },
-    }
+    data = {"scene": scene, "instruction": instruction, "card": _card_texts(card)}
 
     def usable(answer: dict[str, Any]) -> bool:
         text = answer.get("scene")

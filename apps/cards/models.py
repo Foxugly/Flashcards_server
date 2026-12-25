@@ -46,6 +46,14 @@ class Flashcard(TranslatableModel):
     image_source_sha256 = models.CharField(max_length=64, blank=True, default="")
     #: The scene to illustrate; the collection's guidelines are added around it.
     image_prompt = models.TextField(blank=True, default="")
+    #: The backdrop the scene is drawn on.
+    decor = models.ForeignKey(
+        "illustrations.Decor",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cards",
+    )
     status = models.ForeignKey(
         "collections_app.CardStatus", on_delete=models.PROTECT, related_name="cards"
     )

@@ -982,6 +982,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/SceneAdaptResponse'
           description: ''
+  /api/v1/collections/{slug}/cards/{code}/image-scene/check/:
+    post:
+      operationId: cards_scene_check
+      description: Claude looks for what contradicts the guidelines, the decor or
+        the card, and proposes the scene corrected. Nothing is saved.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SceneCheckRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SceneCheckRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SceneCheckRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneCheckResponse'
+          description: ''
   /api/v1/collections/{slug}/cards/{code}/images/:
     get:
       operationId: cards_images_list
@@ -1406,6 +1445,273 @@ paths:
               schema:
                 $ref: '#/components/schemas/CheckRun'
           description: ''
+  /api/v1/collections/{slug}/decors/:
+    get:
+      operationId: decors_list
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DecorOut'
+          description: ''
+    post:
+      operationId: decors_create
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecorIn'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DecorIn'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DecorIn'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecorOut'
+          description: ''
+  /api/v1/collections/{slug}/decors/{decor_id}/:
+    patch:
+      operationId: decors_update
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDecorIn'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDecorIn'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDecorIn'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecorOut'
+          description: ''
+    delete:
+      operationId: decors_delete
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/collections/{slug}/decors/{decor_id}/base/:
+    post:
+      operationId: decors_base_upload
+      description: The owner's own drawing, used instead of the view.
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecorOut'
+          description: ''
+    delete:
+      operationId: decors_base_delete
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/collections/{slug}/decors/{decor_id}/generate/:
+    post:
+      operationId: decors_generate
+      description: Gemini draws the decor's saved text and view in the background.
+        The validated image stays in service until another one is validated.
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecorOut'
+          description: ''
+  /api/v1/collections/{slug}/decors/{decor_id}/images/{image_id}/validate/:
+    post:
+      operationId: decors_validate
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: image_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecorOut'
+          description: ''
+  /api/v1/collections/{slug}/decors/preview/:
+    post:
+      operationId: decors_preview
+      description: The to-scale drawing of a view, while it is being chosen.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecorView'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DecorView'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DecorView'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+          description: The drawing
   /api/v1/collections/{slug}/documents/:
     get:
       operationId: documents_list
@@ -2217,6 +2523,9 @@ components:
           format: date-time
         image_prompt:
           type: string
+        decor:
+          type: integer
+          nullable: true
         last_check:
           allOf:
           - $ref: '#/components/schemas/CardCheck'
@@ -2264,6 +2573,7 @@ components:
       - code
       - correct_answers
       - created_at
+      - decor
       - has_image
       - id
       - image_prompt
@@ -2304,6 +2614,15 @@ components:
         can_retouch:
           type: boolean
           readOnly: true
+        review:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImageProblem'
+        decor_outdated:
+          type: boolean
+          readOnly: true
         created_by:
           type: string
           format: email
@@ -2314,12 +2633,15 @@ components:
       required:
       - can_retouch
       - created_at
+      - decor_outdated
       - error
       - id
       - in_use
       - instruction
       - origin
       - parent
+      - problems
+      - review
       - scene
       - state
       - url
@@ -2354,6 +2676,9 @@ components:
         image_prompt:
           type: string
           maxLength: 4000
+        decor:
+          type: integer
+          nullable: true
     CardListItem:
       type: object
       properties:
@@ -2678,6 +3003,125 @@ components:
           maxLength: 128
       required:
       - current_password
+    DecorImage:
+      type: object
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+          nullable: true
+          readOnly: true
+        state:
+          $ref: '#/components/schemas/CardImageStateEnum'
+        error:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImageProblem'
+        current:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - current
+      - error
+      - id
+      - problems
+      - state
+      - url
+    DecorIn:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        prompt:
+          type: string
+          maxLength: 4000
+        view:
+          $ref: '#/components/schemas/DecorView'
+      required:
+      - name
+    DecorOut:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        prompt:
+          type: string
+        view:
+          allOf:
+          - $ref: '#/components/schemas/DecorView'
+          nullable: true
+        base_url:
+          type: string
+          nullable: true
+          readOnly: true
+        image_url:
+          type: string
+          nullable: true
+          readOnly: true
+        outdated:
+          type: boolean
+          readOnly: true
+        cards:
+          type: integer
+          readOnly: true
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecorImage'
+          readOnly: true
+      required:
+      - base_url
+      - cards
+      - id
+      - image_url
+      - images
+      - name
+      - outdated
+      - prompt
+      - view
+    DecorView:
+      type: object
+      description: A camera on the field, in metres (`apps.illustrations.field.View`).
+      properties:
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        z:
+          type: number
+          format: double
+        target_x:
+          type: number
+          format: double
+        target_y:
+          type: number
+          format: double
+        target_z:
+          type: number
+          format: double
+        zoom:
+          type: number
+          format: double
+      required:
+      - target_x
+      - target_y
+      - target_z
+      - x
+      - y
+      - z
+      - zoom
     Detail:
       type: object
       properties:
@@ -2811,6 +3255,19 @@ components:
       required:
       - code
       - detail
+    ImageProblem:
+      type: object
+      properties:
+        kind:
+          type: string
+        severity:
+          type: string
+        detail:
+          type: string
+      required:
+      - detail
+      - kind
+      - severity
     LabelText:
       type: object
       properties:
@@ -3058,6 +3515,9 @@ components:
         image_prompt:
           type: string
           maxLength: 4000
+        decor:
+          type: integer
+          nullable: true
     PatchedCategoryIn:
       type: object
       properties:
@@ -3093,6 +3553,17 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/NameText'
+    PatchedDecorIn:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        prompt:
+          type: string
+          maxLength: 4000
+        view:
+          $ref: '#/components/schemas/DecorView'
     PatchedDocumentPatch:
       type: object
       properties:
@@ -3250,6 +3721,29 @@ components:
         scene:
           type: string
       required:
+      - scene
+    SceneCheckRequest:
+      type: object
+      properties:
+        scene:
+          type: string
+          maxLength: 4000
+        decor:
+          type: integer
+          nullable: true
+      required:
+      - scene
+    SceneCheckResponse:
+      type: object
+      properties:
+        problems:
+          type: array
+          items:
+            type: string
+        scene:
+          type: string
+      required:
+      - problems
       - scene
     StatusBrief:
       type: object
