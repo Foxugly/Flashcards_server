@@ -236,7 +236,7 @@ def test_stale_row_fails_and_frees_the_card(env, card, fake, run) -> None:
         card=card,
         origin="generated",
         state="running",
-        created_at=timezone.now() - timedelta(minutes=11),
+        created_at=timezone.now() - timedelta(minutes=21),
     )
     row = run(services.start_generation, card, env[2])
     old.refresh_from_db()

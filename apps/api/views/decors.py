@@ -1,0 +1,237 @@
+"""The collection's backdrops: list, texts, view, versions, validation."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_field
+from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.parsers import MultiPartParser
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+
+from apps.api.serializers import _file_url
+from apps.api.views.base import CollectionView
+from apps.illustrations import decors, jobs
+from apps.illustrations.models import Decor, DecorImage
+
+
+class ImageProblemSerializer(serializers.Serializer[Any]):
+    kind = serializers.CharField()
+    severity = serializers.CharField()
+    detail = serializers.CharField()
+
+
+class DecorViewSerializer(serializers.Serializer[Any]):
+    """A camera on the field, in metres (`apps.illustrations.field.View`)."""
+
+    x = serializers.FloatField()
+    y = serializers.FloatField()
+    z = serializers.FloatField()
+    target_x = serializers.FloatField()
+    target_y = serializers.FloatField()
+    target_z = serializers.FloatField()
+    zoom = serializers.FloatField()
+
+
+class DecorImageSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    url = serializers.SerializerMethodField()
+    state = serializers.ChoiceField(choices=DecorImage.STATES)
+    error = serializers.CharField()
+    problems = ImageProblemSerializer(many=True)
+    #: The version in service.
+    current = serializers.SerializerMethodField()
+    created_at = serializers.DateTimeField()
+
+    def get_url(self, obj: Any) -> str | None:
+        return _file_url(self.context.get("request"), obj.file)
+
+    def get_current(self, obj: Any) -> bool:
+        return obj.pk == obj.decor.current_id
+
+
+class DecorOutSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    prompt = serializers.CharField()
+    view = DecorViewSerializer(allow_null=True)
+    #: The owner's own drawing, used instead of the view.
+    base_url = serializers.SerializerMethodField()
+    #: The validated image; None: the decor cannot be used yet.
+    image_url = serializers.SerializerMethodField()
+    #: The text or the view changed since the validated image was made.
+    outdated = serializers.SerializerMethodField()
+    cards = serializers.SerializerMethodField()
+    images = serializers.SerializerMethodField()
+
+    def get_base_url(self, obj: Any) -> str | None:
+        return _file_url(self.context.get("request"), obj.base)
+
+    def get_image_url(self, obj: Any) -> str | None:
+        file = obj.current.file if obj.current else None
+        return _file_url(self.context.get("request"), file)
+
+    def get_outdated(self, obj: Any) -> bool:
+        view = None if obj.base else obj.view
+        return bool(obj.current) and (
+            obj.current.text != obj.prompt
+            or obj.current.view != view
+            or obj.current.base_name != (obj.base.name or "")
+        )
+
+    def get_cards(self, obj: Any) -> int:
+        return obj.cards.count()
+
+    @extend_schema_field(DecorImageSerializer(many=True))
+    def get_images(self, obj: Any) -> Any:
+        rows = obj.images.select_related("decor")
+        return DecorImageSerializer(rows, many=True, context=self.context).data
+
+
+class DecorInSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=decors.NAME_MAX)
+    prompt = serializers.CharField(
+        max_length=decors.PROMPT_MAX,
+        allow_blank=True,
+        required=False,
+        trim_whitespace=False,
+    )
+    view = DecorViewSerializer(required=False)
+
+
+class _DecorView(CollectionView):
+    owner_writes = True
+
+    def decor(self, decor_id: int) -> Decor:
+        decor = (
+            self.collection.decors.select_related("collection", "current")
+            .filter(pk=decor_id)
+            .first()
+        )
+        if decor is None:
+            raise NotFound()
+        return decor
+
+    def out(self, request: Request, pk: int, code: int = 200) -> Response:
+        return Response(
+            DecorOutSerializer(self.decor(pk), context={"request": request}).data,
+            status=code,
+        )
+
+
+class DecorListView(_DecorView):
+    @extend_schema(operation_id="decors_list", responses=DecorOutSerializer(many=True))
+    def get(self, request: Request, slug: str) -> Response:
+        jobs.mark_stale(self.collection)
+        rows = self.collection.decors.select_related("current")
+        context = {"request": request}
+        return Response(DecorOutSerializer(rows, many=True, context=context).data)
+
+    @extend_schema(
+        operation_id="decors_create",
+        request=DecorInSerializer,
+        responses={201: DecorOutSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        s = DecorInSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        decor = decors.create_decor(self.collection, request.user, **s.validated_data)
+        return self.out(request, decor.pk, status.HTTP_201_CREATED)
+
+
+class DecorDetailView(_DecorView):
+    @extend_schema(
+        operation_id="decors_update",
+        request=DecorInSerializer,
+        responses=DecorOutSerializer,
+    )
+    def patch(self, request: Request, slug: str, decor_id: int) -> Response:
+        s = DecorInSerializer(data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        decors.update_decor(
+            self.decor(decor_id), request.user, data=dict(s.validated_data)
+        )
+        return self.out(request, decor_id)
+
+    @extend_schema(operation_id="decors_delete", responses={204: None})
+    def delete(self, request: Request, slug: str, decor_id: int) -> Response:
+        decors.delete_decor(self.decor(decor_id), request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DecorBaseView(_DecorView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="decors_base_upload",
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {"image": {"type": "string", "format": "binary"}},
+            }
+        },
+        responses=DecorOutSerializer,
+        description="The owner's own drawing, used instead of the view.",
+    )
+    def post(self, request: Request, slug: str, decor_id: int) -> Response:
+        upload = request.FILES.get("image")
+        if upload is None:
+            raise ValidationError({"image": "A file is required."})
+        decors.set_base(self.decor(decor_id), request.user, upload)
+        return self.out(request, decor_id)
+
+    @extend_schema(operation_id="decors_base_delete", responses=DecorOutSerializer)
+    def delete(self, request: Request, slug: str, decor_id: int) -> Response:
+        decors.set_base(self.decor(decor_id), request.user, None)
+        return self.out(request, decor_id)
+
+
+class DecorGenerateView(_DecorView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_image"
+
+    @extend_schema(
+        operation_id="decors_generate",
+        request=None,
+        responses={202: DecorOutSerializer},
+        description="Gemini draws the decor's saved text and view in the background. "
+        "The validated image stays in service until another one is validated.",
+    )
+    def post(self, request: Request, slug: str, decor_id: int) -> Response:
+        decors.start_decor(self.decor(decor_id), request.user)
+        return self.out(request, decor_id, status.HTTP_202_ACCEPTED)
+
+
+class DecorValidateView(_DecorView):
+    @extend_schema(
+        operation_id="decors_validate", request=None, responses=DecorOutSerializer
+    )
+    def post(
+        self, request: Request, slug: str, decor_id: int, image_id: int
+    ) -> Response:
+        image = self.decor(decor_id).images.filter(pk=image_id).first()
+        if image is None:
+            raise NotFound()
+        decors.validate_image(image, request.user)
+        return self.out(request, decor_id)
+
+
+class DecorPreviewView(_DecorView):
+    @extend_schema(
+        operation_id="decors_preview",
+        request=DecorViewSerializer,
+        responses={
+            (200, "image/jpeg"): OpenApiResponse(OpenApiTypes.BINARY, "The drawing")
+        },
+        description="The to-scale drawing of a view, while it is being chosen.",
+    )
+    def post(self, request: Request, slug: str) -> HttpResponse:
+        s = DecorViewSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        data = decors.preview(dict(s.validated_data))
+        return HttpResponse(data, content_type="image/jpeg")

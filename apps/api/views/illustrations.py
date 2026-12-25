@@ -13,8 +13,9 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from apps.api.serializers import CardDetailSerializer
 from apps.api.views.cards import _CardView, _detail
+from apps.api.views.decors import ImageProblemSerializer
 from apps.cards import services as card_services
-from apps.illustrations import services
+from apps.illustrations import jobs, services
 from apps.illustrations.models import CardImage
 
 INSTRUCTION_MAX = 1000
@@ -31,6 +32,11 @@ class CardImageOutSerializer(serializers.Serializer[Any]):
     instruction = serializers.CharField()
     in_use = serializers.SerializerMethodField()
     can_retouch = serializers.SerializerMethodField()
+    #: Automatic check: "" (not checked), ok, or doubt with its problems.
+    review = serializers.CharField()
+    problems = ImageProblemSerializer(many=True)
+    #: Drawn on a version of its decor that is no longer the one in service.
+    decor_outdated = serializers.SerializerMethodField()
     created_by = serializers.EmailField(
         source="created_by.email", allow_null=True, default=None
     )
@@ -43,6 +49,10 @@ class CardImageOutSerializer(serializers.Serializer[Any]):
 
     def get_in_use(self, obj: Any) -> bool:
         return bool(obj.file) and obj.file.name == self.context["card"].image.name
+
+    def get_decor_outdated(self, obj: Any) -> bool:
+        version = obj.decor_image
+        return version is not None and version.decor.current_id != version.pk
 
     def get_can_retouch(self, obj: Any) -> bool:
         return services.can_retouch(obj)
@@ -60,6 +70,17 @@ class SceneAdaptRequestSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class SceneAdaptResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    scene = serializers.CharField()
+
+
+class SceneCheckRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    scene = serializers.CharField(max_length=card_services.IMAGE_PROMPT_MAX)
+    decor = serializers.IntegerField(allow_null=True, required=False)
+
+
+class SceneCheckResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    problems = serializers.ListField(child=serializers.CharField())
+    #: The scene corrected (unchanged without a problem).
     scene = serializers.CharField()
 
 
@@ -90,9 +111,9 @@ class CardImageListView(_ImagesView):
         operation_id="cards_images_list", responses=CardImageOutSerializer(many=True)
     )
     def get(self, request: Request, slug: str, code: str) -> Response:
-        services.mark_stale(self.collection)
+        jobs.mark_stale(self.collection)
         card = self.card(code)
-        rows = card.images.select_related("created_by")
+        rows = card.images.select_related("created_by", "decor_image__decor")
         context = {"request": request, "card": card}
         return Response(CardImageOutSerializer(rows, many=True, context=context).data)
 
@@ -161,4 +182,27 @@ class SceneAdaptView(_ImagesView):
         s.is_valid(raise_exception=True)
         return Response(
             {"scene": services.adapt_scene(card, request.user, **s.validated_data)}
+        )
+
+
+class SceneCheckView(_ImagesView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_translate"
+
+    @extend_schema(
+        operation_id="cards_scene_check",
+        request=SceneCheckRequestSerializer,
+        responses=SceneCheckResponseSerializer,
+        description="Claude looks for what contradicts the guidelines, the decor or "
+        "the card, and proposes the scene corrected. Nothing is saved.",
+    )
+    def post(self, request: Request, slug: str, code: str) -> Response:
+        card = self.card(code)
+        s = SceneCheckRequestSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        data = s.validated_data
+        return Response(
+            services.check_scene(
+                card, request.user, scene=data["scene"], decor_id=data.get("decor")
+            )
         )

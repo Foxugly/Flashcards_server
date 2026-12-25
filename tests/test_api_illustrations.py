@@ -61,6 +61,7 @@ def test_generate_then_choose(
     assert set(rows[0]) == {
         "id", "url", "origin", "state", "error", "parent", "scene", "instruction",
         "in_use", "can_retouch", "created_by", "created_at",
+        "review", "problems", "decor_outdated",
     }  # fmt: skip
     assert (rows[0]["origin"], rows[0]["scene"]) == ("generated", SCENE)
     assert (rows[0]["created_by"], rows[0]["can_retouch"]) == ("m@x.be", True)
@@ -117,7 +118,7 @@ def test_gallery_works_without_a_key_and_frees_dead_rows(env, card) -> None:
         card=card,
         origin="generated",
         state="running",
-        created_at=timezone.now() - timedelta(minutes=11),
+        created_at=timezone.now() - timedelta(minutes=21),
     )
     row = api.get(url(card)).json()[0]
     assert (row["state"], row["error"]) == ("failed", "interrupted")
