@@ -168,7 +168,7 @@ class CardImageUseView(_ImagesView):
 class CardImageItemView(_ImagesView):
     @extend_schema(
         operation_id="cards_images_delete",
-        responses=CardDetailSerializer,
+        responses={200: CardDetailSerializer},
         description="Deletes this image and its file for good. A card that shows it "
         "is left without an image.",
     )

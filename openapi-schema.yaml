@@ -1076,8 +1076,12 @@ paths:
       security:
       - jwtAuth: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardDetail'
+          description: ''
   /api/v1/collections/{slug}/cards/{code}/images/{image_id}/retouch/:
     post:
       operationId: cards_images_retouch
