@@ -32,15 +32,19 @@ KEEP_LINES = (
 )
 DECOR = (
     "L'image jointe est le tracé à l'échelle d'un décor vide. Transforme-la en décor "
-    "illustré, dans le style demandé."
+    "illustré, dans le style demandé. Hors du champ de jeu, toutes les lignes sont en "
+    "flotteurs blancs et continuent jusqu'aux bords du bassin : garde-les entières, y "
+    "compris la seconde ligne derrière chaque but."
 )
 DECOR_EMPTY = (
-    "Le décor est vide : aucun personnage, aucun ballon, aucun texte. Fond du bassin "
+    "Personne d'autre que les officiels assis à la table, si elle est dans le cadre : "
+    "aucun joueur, aucun arbitre, aucun ballon, aucun texte. Fond du bassin "
     "bleu uni, sans lignes noires. Pas d'échelle de piscine."
 )
 ON_DECOR = (
     "La première image jointe est le décor, déjà terminé et exact. Ajoute seulement "
-    "les personnages, le ballon et les éclaboussures de la scène."
+    "les personnages, le ballon et les éclaboussures de la scène. Les officiels déjà "
+    "assis à la table font partie du décor : ne les ajoute pas une seconde fois."
 )
 SCALE = (
     "**Échelle, à respecter strictement**\n\n"

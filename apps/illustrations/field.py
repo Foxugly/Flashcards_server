@@ -185,7 +185,26 @@ def lines() -> list[Line]:
             out.append(Line("goal line", (x, a), (x, b), c))
         back = x + sign
         out += _reentry(x, back, WIDTH - 2, WIDTH)
+        out += _outer(x, sign)
     return out
+
+
+def _outer(x: float, sign: int) -> list[Line]:
+    """White floats outside the field: every line goes on to the walls of the pool, and
+    a second line runs 1 m behind the goal line, through the back of the goal."""
+    back, wall = x + sign, x + sign * BEHIND
+    return [
+        Line("outer line", a, b, WHITE)
+        for a, b in (
+            ((x, 0.0), (wall, 0.0)),
+            ((back, WIDTH), (wall, WIDTH)),
+            ((x, -BESIDE), (x, 0.0)),
+            ((x, WIDTH), (x, WIDTH + BESIDE)),
+            ((back, -BESIDE), (back, GOAL_FROM)),
+            ((back, GOAL_TO), (back, WIDTH - 2)),
+            ((back, WIDTH), (back, WIDTH + BESIDE)),
+        )
+    ]
 
 
 def _reentry(x: float, back: float, near: float, far: float) -> list[Line]:
@@ -197,18 +216,15 @@ def _reentry(x: float, back: float, near: float, far: float) -> list[Line]:
 
 
 def _forbidden() -> list[tuple[str, list[Line]]]:
-    """What Gemini likes to add: a second re-entry area on the table side, and lines
-    that go on past the corners of the field."""
+    """What Gemini likes to add: a second re-entry area on the table side, and red
+    floats past the corners of the field (they are white there)."""
     out = [
         ("re-entry area (table side)", _reentry(0.0, -1.0, 2.0, 0.0)),
         ("re-entry area (table side)", _reentry(LENGTH, LENGTH + 1, 2.0, 0.0)),
     ]
     for y in (0.0, WIDTH):
         for a, b in ((-1.5, -4.5), (LENGTH + 1.5, LENGTH + 4.5)):
-            out += [
-                ("line past the corner", [Line("", (a, y), (b, y), color)])
-                for color in (WHITE, RED)
-            ]
+            out.append(("line past the corner", [Line("", (a, y), (b, y), RED)]))
     return out
 
 
@@ -379,24 +395,23 @@ def _markers(s: _Scene) -> None:
 
 
 def _table(s: _Scene) -> None:
+    """Four officials facing the water, one of them at a laptop."""
     for x in (10.4, 11.8, 13.2, 14.6):
 
-        def chair(x: float = x) -> None:
-            s.box(
-                (x - 0.22, x + 0.22),
-                (-5.2, -4.8),
-                (DECK, DECK + 0.95),
-                "#8a5a34",
-                "#a06a3f",
-            )
+        def official(x: float = x) -> None:
+            chair = (DECK, DECK + 0.95)
+            s.box((x - 0.22, x + 0.22), (-5.2, -4.8), chair, "#8a5a34", "#a06a3f")
+            s.bar((x, -4.85, DECK + 0.5), (x, -4.85, DECK + 1.05), 0.4, "#f4f6f7")
+            s.ball((x, -4.85, DECK + 1.28), 0.13, "#d9a47c")
 
-        s.later((x, -5.0, 0), chair)
-    s.later(
-        (12.5, -4.0, 0),
-        lambda: s.box(
-            (9.5, 15.5), (-4.4, -3.6), (DECK, DECK + 0.75), "#2d5fa6", "#4377c0"
-        ),
-    )
+        s.later((x, -5.0, 0), official)
+
+    def table() -> None:
+        top = DECK + 0.75
+        s.box((9.5, 15.5), (-4.4, -3.6), (DECK, top), "#2d5fa6", "#4377c0")
+        s.box((13.02, 13.38), (-4.1, -4.07), (top, top + 0.24), "#4b5358", "#4b5358")
+
+    s.later((12.5, -4.0, 0), table)
 
 
 def _benches(s: _Scene, ghosts: bool) -> None:
@@ -588,7 +603,8 @@ def missing_lines(view: View, image: Image.Image) -> list[str]:
         h, n = _found(cam, pixels, line)
         if n < 4:
             continue
-        hits, total = hits + h, total + n
+        if line.name != "outer line":  # backdrops made before them: same field
+            hits, total = hits + h, total + n
         if h / n < FOUND_MIN and line.name not in wrong:
             wrong.append(line.name)
     if total and hits / total < FIELD_MIN:
