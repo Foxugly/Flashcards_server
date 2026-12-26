@@ -37,6 +37,17 @@ def _require_owner(actor: Any, collection: Collection) -> None:
 # --- collection --------------------------------------------------------------
 
 
+#: What a new collection takes from the one it copies.
+COPIED = (
+    "preset",
+    "ai_texts",
+    "terrain",
+    "marker_levels",
+    "marker_shapes",
+    "marker_elements",
+    "image_guidelines",
+    "image_avoid",
+)
 #: Collection-wide illustration texts and their maximum length.
 IMAGE_TEXT_LIMITS = {"image_guidelines": 12000, "image_avoid": 2000}
 
@@ -127,6 +138,10 @@ def update_collection(
     if "preset" in data:
         if data["preset"] not in presets.NAMES:
             raise ServiceError("invalid_preset", "Unknown preset.")
+        if c.marker_shapes is None and "marker_shapes" not in data:
+            drawn = presets.load(data["preset"])["shapes"]
+            # The preset's elements come with its shapes: only the cards count.
+            _check_shapes_in_use(c, drawn, keep_elements=c.marker_elements is not None)
         rec.field(c, "preset", c.preset, data["preset"], object_type="collection")
         c.preset = data["preset"]
     if "ai_texts" in data:
@@ -137,8 +152,18 @@ def update_collection(
         land = terrain.changed(c, data["terrain"])
         rec.field(c, "terrain", c.terrain, land, object_type="collection")
         c.terrain = land
+    if "marker_levels" in data:
+        levels = shapes.parse_levels(data["marker_levels"])
+        if "marker_shapes" not in data:
+            keys = {lv["key"] for lv in levels}
+            on = [s["name"] for s in markers.shapes_of(c) if s["level"] not in keys]
+            if on:
+                raise ServiceError("level_in_use", f"Used by: {', '.join(on)}")
+        old = c.marker_levels
+        rec.field(c, "marker_levels", old, levels, object_type="collection")
+        c.marker_levels = levels
     if "marker_shapes" in data:
-        drawn = shapes.parse(data["marker_shapes"])
+        drawn = shapes.parse(data["marker_shapes"], markers.levels_of(c))
         _check_shapes_in_use(c, drawn, keep_elements="marker_elements" not in data)
         old = c.marker_shapes
         rec.field(c, "marker_shapes", old, drawn, object_type="collection")
@@ -626,13 +651,16 @@ def create_collection(
     owner_email: str | None = None,
     languages: list[str] | None = None,
     max_level: int = 3,
+    preset: str = presets.DEFAULT,
+    copy_from: str | None = None,
 ) -> Collection:
     """A new collection, its owner and the default workflow (spec §11).
 
     The superadmin may create for anyone and has no limit. Any other confirmed
     account creates for itself, within `max_collections` (owned collections
     are counted, under a row lock on the account so two requests cannot both
-    take the last place).
+    take the last place). `copy_from`: an own collection whose illustration settings
+    are the starting point, instead of a preset.
     """
     from apps.collections_app.workflow import install_default_workflow
 
@@ -665,7 +693,17 @@ def create_collection(
             )
     if Collection.objects.filter(slug=slug).exists():
         raise ServiceError("slug_taken", f"The slug {slug!r} is already used.")
-    collection = Collection(slug=slug, code_prefix=code_prefix, max_level=max_level)
+    if preset not in presets.NAMES:
+        raise ServiceError("invalid_preset", "Unknown preset.")
+    collection = Collection(
+        slug=slug, code_prefix=code_prefix, max_level=max_level, preset=preset
+    )
+    if copy_from:
+        model = Collection.objects.filter(slug=copy_from).first()
+        if model is None or not is_owner(actor, model):
+            raise ServiceError("invalid_preset", "Unknown collection.")
+        for name in COPIED:
+            setattr(collection, name, getattr(model, name))
     if languages is not None:
         collection.languages = list(languages)
     check_languages(["fr", "nl", "en"], translations)

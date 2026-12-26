@@ -32,6 +32,8 @@ from tests.test_illustrations_services import (  # noqa: F401 - fixtures
 
 WATER_POLO = load_preset("water-polo")["texts"]
 
+PRESET = load_preset("water-polo")
+
 
 def marker(ref: str = "A", **kw: Any) -> dict[str, Any]:
     base = {"ref": ref, "kind": "water", "x": 3.0, "y": 15.6, "z": 0.0}
@@ -151,7 +153,7 @@ def test_the_owner_chooses_what_can_be_placed(env) -> None:
     c, owner, mod = env
     url = f"/api/v1/collections/{c.slug}/"
     api = client_for(owner)
-    assert api.get(url).json()["marker_elements"] == markers.DEFAULT_ELEMENTS
+    assert api.get(url).json()["marker_elements"] == PRESET["elements"]
     body = {"marker_elements": [element()]}
     assert client_for(mod).patch(url, body, format="json").status_code == 403
     assert api.patch(url, body, format="json").json()["marker_elements"] == [element()]
@@ -182,8 +184,8 @@ def test_a_wrong_element_is_refused(env, bad: Any) -> None:
 
 
 def test_the_defaults_are_valid() -> None:
-    assert shapes.parse(shapes.DEFAULTS) == shapes.DEFAULTS
-    offered = markers.DEFAULT_ELEMENTS
+    assert shapes.parse(shapes.DEFAULTS, PRESET["levels"]) == shapes.DEFAULTS
+    offered = PRESET["elements"]
     assert markers.parse_elements(offered, shapes.DEFAULTS) == offered
 
 
@@ -193,7 +195,7 @@ SQUARE = [[-0.5, 0.0], [0.5, 0.0], [0.5, 1.0], [-0.5, 1.0]]
 
 
 def shape(**kw: Any) -> dict[str, Any]:
-    base = {"key": "board", "name": "Panneau", "deck": False, "size": 1.0}
+    base = {"key": "board", "name": "Panneau", "level": "water", "size": 1.0}
     return {**base, "parts": [SQUARE], **kw}
 
 
@@ -251,7 +253,7 @@ def test_a_shape_in_use_is_not_deleted(env, card) -> None:
         [shape(key=f"k{i}") for i in range(31)],
         [shape(key="A b")],
         [shape(name=" ")],
-        [shape(deck=1)],
+        [shape(level="sky")],
         [shape(size=9)],
         [shape(more=1)],
         [shape(parts=[])],
@@ -265,7 +267,7 @@ def test_a_shape_in_use_is_not_deleted(env, card) -> None:
 )
 def test_a_wrong_shape_is_refused(bad: Any) -> None:
     with pytest.raises(ServiceError) as exc:
-        shapes.parse(bad)
+        shapes.parse(bad, PRESET["levels"])
     assert exc.value.code == "invalid_marker_shapes"
 
 
