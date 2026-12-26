@@ -107,3 +107,6 @@ décor avec une silhouette rose et une lettre à chaque place, à la bonne taill
 grises, et la liste `- A (dans l'eau) = …`. Un repère sans texte ou hors du cadre refuse la génération avant
 de payer (`markers_incomplete`). Essai du 26/12 sur WP-001 : deux images sur deux au bon endroit avec les
 repères ; sans, les places changeaient à chaque essai.
+
+Ce qu'on peut placer se règle par collection (`Collection.marker_elements`, onglet « Éléments ») : nom, forme,
+taille en mètres, texte prérempli. Un repère en garde une copie : changer un élément ne change pas les cartes.

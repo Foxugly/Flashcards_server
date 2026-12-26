@@ -25,6 +25,7 @@ from apps.collections_app.models import (
 )
 from apps.collections_app.permissions import is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
+from apps.illustrations.markers import parse_elements
 
 
 def _require_owner(actor: Any, collection: Collection) -> None:
@@ -104,6 +105,11 @@ def update_collection(
                 )
             if rec.field(c, field, getattr(c, field), value, object_type="collection"):
                 setattr(c, field, value)
+    if "marker_elements" in data:
+        elements = parse_elements(data["marker_elements"])
+        old = c.marker_elements
+        rec.field(c, "marker_elements", old, elements, object_type="collection")
+        c.marker_elements = elements
     c.save()
     if rebuild:
         from apps.cards.codes import rebuild_codes
