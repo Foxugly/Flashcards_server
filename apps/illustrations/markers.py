@@ -10,41 +10,32 @@ from __future__ import annotations
 
 import io
 import string
-from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageDraw, ImageFont
 
 from apps.collections_app.errors import ServiceError
-from apps.illustrations import field
+from apps.illustrations import field, shapes
+from apps.illustrations.shapes import Bad, Shape, number, text
+
+if TYPE_CHECKING:
+    from apps.collections_app.models import Collection
 
 Marker = dict[str, Any]
 Element = dict[str, Any]
-Bad = Callable[[str], ServiceError]
 
-#: kind -> what the prompt calls it.
-KINDS = {
-    "water": "dans l'eau",
-    "standing": "debout",
-    "seated": "assis",
-    "object": "objet",
-}
-#: Beside the pool, a marker stands on the deck; the others are at the surface.
-ON_DECK = ("standing", "seated")
 TEXT_MAX = 300
 LIMITS = {
     "x": field.VIEW_LIMITS["x"],
     "y": field.VIEW_LIMITS["y"],
     "z": (-field.DEPTH, 3.0),
 }
-#: Metres from the foot (or the water) to the top, unless the marker says otherwise.
-SIZES = {"water": 0.38, "standing": 1.8, "seated": 1.33, "object": 0.22}
-SIZE_LIMITS = (0.05, 3.0)
-NAME_MAX, ELEMENTS_MAX = 60, 40
+ELEMENTS_MAX = 40
+_USUAL = {s["key"]: s["size"] for s in shapes.DEFAULTS}
 #: What a collection offers until its owner changes the list.
 DEFAULT_ELEMENTS: list[Element] = [
-    {"name": name, "kind": kind, "size": SIZES[kind], "text": text}
-    for name, kind, text in (
+    {"name": name, "kind": kind, "size": _USUAL[kind], "text": words}
+    for name, kind, words in (
         ("Joueur blanc", "water", "joueur, bonnet blanc"),
         ("Joueur bleu", "water", "joueur, bonnet bleu"),
         ("Gardien blanc", "water", "gardien de l'équipe blanche, bonnet rouge n° 1"),
@@ -62,28 +53,34 @@ def _bad(detail: str) -> ServiceError:
     return ServiceError("invalid_markers", detail)
 
 
-def _text(value: Any, limit: int, what: str, bad: Bad) -> str:
-    if not isinstance(value, str) or len(value) > limit:
-        raise bad(f"{what} has {limit} characters at most.")
-    return value
+def shapes_of(collection: Collection) -> list[Shape]:
+    own = collection.marker_shapes
+    return shapes.DEFAULTS if own is None else own
 
 
-def _kind(value: Any, bad: Bad) -> str:
-    if not isinstance(value, str) or value not in KINDS:
-        raise bad(f"A kind is one of: {', '.join(KINDS)}.")
-    return value
+def elements_of(collection: Collection) -> list[Element]:
+    own = collection.marker_elements
+    return DEFAULT_ELEMENTS if own is None else own
 
 
-def _number(value: Any, name: str, limits: tuple[float, float], bad: Bad) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise bad(f"{name} is a number.")
-    low, high = limits
-    if not low <= value <= high:  # also refuses NaN
-        raise bad(f"{name} goes from {low:g} to {high:g}.")
-    return float(value)
+def shaped(collection: Collection, placed: list[Marker]) -> list[Marker]:
+    """The markers, each with its `shape`: what the functions below read."""
+    known = {s["key"]: s for s in shapes_of(collection)}
+    out = []
+    for m in placed:
+        shape = known.get(m["kind"], shapes.UNKNOWN)
+        out.append({**m, "shape": shape, "size": m.get("size", shape["size"])})
+    return out
 
 
-def parse(value: Any) -> list[Marker]:
+def _kind(value: Any, known: list[Shape], bad: Bad) -> Shape:
+    for shape in known:
+        if shape["key"] == value:
+            return shape
+    raise bad("A kind is the key of a shape of the collection.")
+
+
+def parse(value: Any, known: list[Shape]) -> list[Marker]:
     if not isinstance(value, list):
         raise _bad("Markers are a list.")
     out: list[Marker] = []
@@ -96,15 +93,18 @@ def parse(value: Any) -> list[Marker]:
             raise _bad("A marker's ref is a letter from A to Z.")
         if any(m["ref"] == ref for m in out):
             raise _bad(f"Two markers {ref}.")
-        kind = _kind(item["kind"], _bad)
-        place = {n: _number(item[n], n, limit, _bad) for n, limit in LIMITS.items()}
-        size = _number(item.get("size", SIZES[kind]), "size", SIZE_LIMITS, _bad)
-        text = _text(item["text"], TEXT_MAX, "A marker's text", _bad)
-        out.append({"ref": ref, "kind": kind, **place, "size": size, "text": text})
+        shape = _kind(item["kind"], known, _bad)
+        place = {n: number(item[n], n, limit, _bad) for n, limit in LIMITS.items()}
+        size = item.get("size", shape["size"])
+        size = number(size, "size", shapes.SIZE_LIMITS, _bad)
+        words = text(item["text"], TEXT_MAX, "A marker's text", _bad)
+        out.append(
+            {"ref": ref, "kind": shape["key"], **place, "size": size, "text": words}
+        )
     return out
 
 
-def parse_elements(value: Any) -> list[Element]:
+def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
     """What the owner offers to place: a name, a kind, a size and a ready-made text.
     A marker copies them: changing an element does not change the cards."""
 
@@ -117,22 +117,22 @@ def parse_elements(value: Any) -> list[Element]:
     for item in value:
         if not isinstance(item, dict) or set(item) != {"name", "kind", "size", "text"}:
             raise bad("An element has exactly: name, kind, size, text.")
-        name = _text(item["name"], NAME_MAX, "An element's name", bad).strip()
+        name = text(item["name"], shapes.NAME_MAX, "An element's name", bad).strip()
         if not name:
             raise bad("An element has a name.")
         out.append(
             {
                 "name": name,
-                "kind": _kind(item["kind"], bad),
-                "size": _number(item["size"], "size", SIZE_LIMITS, bad),
-                "text": _text(item["text"], TEXT_MAX, "An element's text", bad),
+                "kind": _kind(item["kind"], known, bad)["key"],
+                "size": number(item["size"], "size", shapes.SIZE_LIMITS, bad),
+                "text": text(item["text"], TEXT_MAX, "An element's text", bad),
             }
         )
     return out
 
 
 def _at(m: Marker) -> field.Vec:
-    base = field.DECK if m["kind"] in ON_DECK else 0.0
+    base = field.DECK if m["shape"]["deck"] else 0.0
     return (m["x"], m["y"], base + m["z"])
 
 
@@ -155,10 +155,14 @@ def problems(
     return [m["ref"] for m in placed if not m["text"].strip() or not _visible(cam, m)]
 
 
+def _called(m: Marker) -> str:
+    name = " ".join(m["shape"]["name"].split())
+    return name[:1].lower() + name[1:]
+
+
 def legend(placed: list[Marker]) -> str:
     return "\n".join(
-        f"- {m['ref']} ({KINDS[m['kind']]}) = {' '.join(m['text'].split())}"
-        for m in placed
+        f"- {m['ref']} ({_called(m)}) = {' '.join(m['text'].split())}" for m in placed
     )
 
 
@@ -168,7 +172,7 @@ def described(
     """For Claude: what each letter is, and where in the picture (percent)."""
     out = []
     for m in placed:
-        row = {"ref": m["ref"], "kind": m["kind"], "text": m["text"]}
+        row = {"ref": m["ref"], "kind": _called(m), "text": m["text"]}
         if view is not None:
             x, y, _ = place(field.View.parse(view), field.SIZE, m)
             row["left"] = round(100 * x / field.SIZE[0])
@@ -180,35 +184,16 @@ def described(
 def _figure(d: ImageDraw.ImageDraw, m: Marker, p: field.Point, split: bool) -> float:
     """Draw it; the height of its top, where the letter goes."""
     x, y, metre = p
-    # The figure as a whole, at the marker's size; its shapes are in usual metres.
-    s = metre * m.get("size", SIZES[m["kind"]]) / SIZES[m["kind"]]
-    pen: dict[str, Any] = {"fill": PINK, "outline": INK, "width": max(2, int(s * 0.03))}
-
-    def bar(half: float, low: float, high: float) -> None:
-        box = [x - half * s, y - high * s, x + half * s, y - low * s]
-        d.rounded_rectangle(box, 0.08 * s, **pen)
-
-    def head(low: float, high: float, half: float = 0.1) -> float:
-        d.ellipse([x - half * s, y - high * s, x + half * s, y - low * s], **pen)
-        return y - high * s
-
-    if m["kind"] == "object":
-        return head(0, 0.22, 0.11)
-    if m["kind"] == "standing":
-        bar(0.25, 0, 1.5)
-        return head(1.5, 1.8)
-    if m["kind"] == "seated":
-        bar(0.22, 0, 0.5)
-        bar(0.25, 0.45, 1.05)
-        return head(1.05, 1.33)
-    if split:  # the whole body, under the water too
-        bar(0.12, -1.5, -0.7)
-        bar(0.21, -0.75, 0)
-    elif m["z"] > 0:  # out of the water: the body down to the surface
-        d.rectangle([x - 0.21 * s, y, x + 0.21 * s, y + m["z"] * metre], **pen)
-    shoulders = [(-0.26, 0.0), (-0.21, 0.14), (0.21, 0.14), (0.26, 0.0)]
-    d.polygon([(x + a * s, y - b * s) for a, b in shoulders], **pen)
-    return head(0.1, 0.38)
+    s = metre * m["size"]
+    width = max(2, int(metre * 0.03))
+    # Seen from above, the water hides what is below it.
+    floor = -shapes.REACH if split else -max(m["z"], 0.0) / m["size"]
+    for part in m["shape"]["parts"]:
+        seen = shapes.above(part, floor)
+        if len(seen) > 2:
+            points = [(x + a * s, y - b * s) for a, b in seen]
+            d.polygon(points, fill=PINK, outline=INK, width=width)
+    return y - s
 
 
 def draw(view: field.View, backdrop: Image.Image, placed: list[Marker]) -> Image.Image:

@@ -110,3 +110,8 @@ repères ; sans, les places changeaient à chaque essai.
 
 Ce qu'on peut placer se règle par collection (`Collection.marker_elements`, onglet « Éléments ») : nom, forme,
 taille en mètres, texte prérempli. Un repère en garde une copie : changer un élément ne change pas les cartes.
+
+Les formes aussi (`Collection.marker_shapes`, `apps/illustrations/shapes.py`) : nom (repris dans le prompt), appui
+(eau ou bord), taille et silhouette en polygones, en hauteurs de la forme (0 = pied, 1 = sommet, sous 0 = sous
+l'eau). Un repère ne garde que la clé de sa forme : redessiner une forme change les prochaines images de toutes
+les cartes, et une forme utilisée ne se supprime pas (`shape_in_use`).

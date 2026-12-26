@@ -12,7 +12,7 @@ from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.illustrations import markers
+from apps.illustrations import markers, shapes
 
 LANG_CODES = [code for code, _ in settings.LANGUAGES]
 
@@ -56,21 +56,41 @@ class MarkerSerializer(serializers.Serializer[Any]):
     """Somebody or something placed on the decor (`apps.illustrations.markers`)."""
 
     ref = serializers.CharField(max_length=1)
-    kind = serializers.ChoiceField(choices=list(markers.KINDS))
+    #: The `key` of a shape of the collection.
+    kind = serializers.CharField(max_length=40)
     #: Metres on the field; `z`: above the water or the deck.
     x = serializers.FloatField()
     y = serializers.FloatField()
     z = serializers.FloatField()
-    #: Metres from its foot to its top; the usual one for its kind when absent.
+    #: Metres from its foot to its top; its shape's when absent.
     size = serializers.FloatField(required=False)
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
+
+
+class MarkerShapeSerializer(serializers.Serializer[Any]):
+    """The outline of what is placed on a decor (`apps.illustrations.shapes`)."""
+
+    key = serializers.CharField(max_length=40)
+    #: What the prompt calls it.
+    name = serializers.CharField(max_length=shapes.NAME_MAX)
+    #: It stands on the deck, not in the water.
+    deck = serializers.BooleanField()
+    #: Usual height in metres.
+    size = serializers.FloatField()
+    #: Polygons of [x, y] in heights: y 0 = its foot, 1 = its top.
+    parts = serializers.ListField(
+        child=serializers.ListField(
+            child=serializers.ListField(child=serializers.FloatField())
+        )
+    )
 
 
 class MarkerElementSerializer(serializers.Serializer[Any]):
     """Something the collection offers to place on a decor."""
 
-    name = serializers.CharField(max_length=markers.NAME_MAX)
-    kind = serializers.ChoiceField(choices=list(markers.KINDS))
+    name = serializers.CharField(max_length=shapes.NAME_MAX)
+    #: The `key` of a shape of the collection.
+    kind = serializers.CharField(max_length=40)
     size = serializers.FloatField()
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
 
@@ -126,6 +146,7 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
         required=False, allow_blank=True, max_length=2000, trim_whitespace=False
     )
     marker_elements = MarkerElementSerializer(many=True, required=False)
+    marker_shapes = MarkerShapeSerializer(many=True, required=False)
     translations = _lang_map(NameTextSerializer())
 
 
@@ -253,6 +274,7 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     image_guidelines = serializers.CharField()
     image_avoid = serializers.CharField()
     marker_elements = serializers.SerializerMethodField()
+    marker_shapes = serializers.SerializerMethodField()
     #: Reference plan sent with every illustration.
     image_plan_url = serializers.SerializerMethodField()
     name = serializers.SerializerMethodField()
@@ -262,8 +284,11 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
 
     @extend_schema_field(MarkerElementSerializer(many=True))
     def get_marker_elements(self, obj: Any) -> list[dict[str, Any]]:
-        own = obj.marker_elements
-        return markers.DEFAULT_ELEMENTS if own is None else own
+        return markers.elements_of(obj)
+
+    @extend_schema_field(MarkerShapeSerializer(many=True))
+    def get_marker_shapes(self, obj: Any) -> list[dict[str, Any]]:
+        return markers.shapes_of(obj)
 
     def get_image_plan_url(self, obj: Any) -> str | None:
         return _file_url(self.context.get("request"), obj.image_plan)

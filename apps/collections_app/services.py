@@ -25,7 +25,7 @@ from apps.collections_app.models import (
 )
 from apps.collections_app.permissions import is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
-from apps.illustrations.markers import parse_elements
+from apps.illustrations import markers, shapes
 
 
 def _require_owner(actor: Any, collection: Collection) -> None:
@@ -38,6 +38,24 @@ def _require_owner(actor: Any, collection: Collection) -> None:
 
 #: Collection-wide illustration texts and their maximum length.
 IMAGE_TEXT_LIMITS = {"image_guidelines": 12000, "image_avoid": 2000}
+
+
+def _check_shapes_in_use(
+    c: Collection, drawn: list[shapes.Shape], *, keep_elements: bool
+) -> None:
+    gone = {s["key"] for s in markers.shapes_of(c)} - {s["key"] for s in drawn}
+    if not gone:
+        return
+    users = [e["name"] for e in markers.elements_of(c) if e["kind"] in gone]
+    if not keep_elements:
+        users = []
+    placed = c.cards.exclude(markers=[]).order_by("number")
+    for code, row in placed.values_list("code", "markers"):
+        if any(m["kind"] in gone for m in row):
+            users.append(code)
+    if users:
+        # The settings screen shows what follows the colon.
+        raise ServiceError("shape_in_use", f"Used by: {', '.join(users)}")
 
 
 @transaction.atomic
@@ -105,8 +123,14 @@ def update_collection(
                 )
             if rec.field(c, field, getattr(c, field), value, object_type="collection"):
                 setattr(c, field, value)
+    if "marker_shapes" in data:
+        drawn = shapes.parse(data["marker_shapes"])
+        _check_shapes_in_use(c, drawn, keep_elements="marker_elements" not in data)
+        old = c.marker_shapes
+        rec.field(c, "marker_shapes", old, drawn, object_type="collection")
+        c.marker_shapes = drawn
     if "marker_elements" in data:
-        elements = parse_elements(data["marker_elements"])
+        elements = markers.parse_elements(data["marker_elements"], markers.shapes_of(c))
         old = c.marker_elements
         rec.field(c, "marker_elements", old, elements, object_type="collection")
         c.marker_elements = elements

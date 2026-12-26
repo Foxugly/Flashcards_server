@@ -15,7 +15,8 @@ from apps.cards import services as card_services
 from apps.cards.models import Flashcard
 from apps.collections_app import services as collection_services
 from apps.collections_app.errors import ServiceError
-from apps.illustrations import decors, field, markers, prompts, services
+from apps.collections_app.models import Collection
+from apps.illustrations import decors, field, markers, prompts, services, shapes
 from apps.illustrations.models import CardImage
 from tests.factories import client_for
 from tests.test_decors import RED_CAP, VIEW, claude, decor, drawing  # noqa: F401
@@ -32,6 +33,10 @@ from tests.test_illustrations_services import (  # noqa: F401 - fixtures
 def marker(ref: str = "A", **kw: Any) -> dict[str, Any]:
     base = {"ref": ref, "kind": "water", "x": 3.0, "y": 15.6, "z": 0.0}
     return {**base, "text": "Gardien, bonnet rouge n° 1", **kw}
+
+
+def dressed(*placed: dict[str, Any]) -> list[dict[str, Any]]:
+    return markers.shaped(Collection(), list(placed))
 
 
 def is_pink(pixel: tuple[int, ...]) -> bool:
@@ -65,7 +70,7 @@ def is_pink(pixel: tuple[int, ...]) -> bool:
 )
 def test_a_wrong_marker_is_refused(bad: Any) -> None:
     with pytest.raises(ServiceError) as exc:
-        markers.parse(bad)
+        markers.parse(bad, shapes.DEFAULTS)
     assert exc.value.code == "invalid_markers"
 
 
@@ -89,26 +94,41 @@ def test_the_previous_release_can_still_insert_rows() -> None:
 # --- the picture sent to Gemini ----------------------------------------------------
 
 
-@pytest.mark.parametrize("kind", markers.KINDS)
+@pytest.mark.parametrize("kind", [s["key"] for s in shapes.DEFAULTS])
 def test_a_marker_is_drawn_at_its_place(kind: str) -> None:
     view = field.View.parse(VIEW)
-    m = marker(kind=kind)
+    (m,) = dressed(marker(kind=kind))
     white = Image.new("RGB", field.SIZE, "white")
     before = white.copy()
     out = markers.draw(view, white, [m])
     assert white.tobytes() == before.tobytes()  # the backdrop is not modified
     x, y, _ = markers.place(view, out.size, m)
-    assert is_pink(out.getpixel((round(x), round(y) - 4)))
+    assert is_pink(out.getpixel((round(x), round(y) - 12)))
 
 
 def test_a_marker_is_larger_when_nearer() -> None:
     view = field.View.parse(VIEW)
-    near = markers.place(view, field.SIZE, marker(x=0, y=18))[2]
-    assert near > markers.place(view, field.SIZE, marker(x=12, y=8))[2] * 1.5
+    near = markers.place(view, field.SIZE, *dressed(marker(x=0, y=18)))[2]
+    assert near > markers.place(view, field.SIZE, *dressed(marker(x=12, y=8)))[2] * 1.5
+
+
+#: The backdrop half under water.
+SPLIT = {"x": 8.2, "y": 8, "z": 0.12, "zoom": 0.6}
+SPLIT |= {"target_x": 0, "target_y": 10.8, "target_z": -0.05}
+
+
+def test_from_under_the_water_the_whole_body_shows() -> None:
+    m = marker(x=3, y=10)
+    (seen,) = dressed(m)
+    x, y, metre = markers.place(field.View.parse(SPLIT), field.SIZE, seen)
+    image = markers.draw(field.View.parse(SPLIT), Image.new("RGB", field.SIZE), [seen])
+    assert is_pink(image.getpixel((round(x), round(y + metre))))
 
 
 def pink(m: dict[str, Any]) -> int:
-    image = markers.draw(field.View.parse(VIEW), Image.new("RGB", field.SIZE), [m])
+    image = markers.draw(
+        field.View.parse(VIEW), Image.new("RGB", field.SIZE), dressed(m)
+    )
     return sum(is_pink(p) for p in image.resize((688, 384)).get_flattened_data())
 
 
@@ -158,13 +178,112 @@ def test_a_wrong_element_is_refused(env, bad: Any) -> None:
     assert code == "invalid_marker_elements"
 
 
-def test_the_default_elements_are_valid() -> None:
-    assert markers.parse_elements(markers.DEFAULT_ELEMENTS) == markers.DEFAULT_ELEMENTS
+def test_the_defaults_are_valid() -> None:
+    assert shapes.parse(shapes.DEFAULTS) == shapes.DEFAULTS
+    offered = markers.DEFAULT_ELEMENTS
+    assert markers.parse_elements(offered, shapes.DEFAULTS) == offered
+
+
+# --- the shapes of the collection --------------------------------------------------
+
+SQUARE = [[-0.5, 0.0], [0.5, 0.0], [0.5, 1.0], [-0.5, 1.0]]
+
+
+def shape(**kw: Any) -> dict[str, Any]:
+    base = {"key": "board", "name": "Panneau", "deck": False, "size": 1.0}
+    return {**base, "parts": [SQUARE], **kw}
+
+
+def test_the_owner_draws_a_shape_and_a_marker_takes_it(env, card) -> None:
+    c, owner, mod = env
+    url = f"/api/v1/collections/{c.slug}/"
+    api = client_for(owner)
+    assert api.get(url).json()["marker_shapes"] == shapes.DEFAULTS
+    half = shape(parts=[[[x, y / 2] for x, y in SQUARE]])
+    body = {"marker_shapes": [*shapes.DEFAULTS, half]}
+    assert client_for(mod).patch(url, body, format="json").status_code == 403
+    out = api.patch(url, body, format="json").json()["marker_shapes"]
+    # As high as its size says, whatever the scale of the drawing.
+    assert out[-1]["parts"] == [[[2 * x, y] for x, y in SQUARE]]
+    assert ChangeLog.objects.latest("pk").field == "marker_shapes"
+    card = Flashcard.objects.get(pk=card.pk)
+    card_services.update_card(
+        card, mod, data={"markers": [marker(kind="board", text="score")]}
+    )
+    card.refresh_from_db()
+    assert card.markers[0]["size"] == 1.0
+    placed = markers.shaped(Collection.objects.get(pk=c.pk), card.markers)
+    assert markers.legend(placed) == "- A (panneau) = score"
+
+
+def test_a_shape_in_use_is_not_deleted(env, card) -> None:
+    c, owner, mod = env
+    card_services.update_card(card, mod, data={"markers": [marker()]})
+    others = shapes.DEFAULTS[1:]
+
+    def save(**data: Any) -> Any:
+        return collection_services.update_collection(c, owner, data=data)
+
+    with pytest.raises(ServiceError) as exc:
+        save(marker_shapes=others)
+    code = exc.value.code
+    assert code == "shape_in_use"
+    assert exc.value.detail.startswith("Used by: Joueur blanc, ")
+    assert exc.value.detail.endswith(f", {card.code}")
+    # Its elements gone, the card still has it.
+    assert refused(save, marker_shapes=others, marker_elements=[])[0] == code
+    card_services.update_card(card, mod, data={"markers": []})
+    assert save(marker_shapes=others, marker_elements=[]).marker_shapes == others
+    assert refused(save, marker_elements=[element(kind="water")])[0] == (
+        "invalid_marker_elements"
+    )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "x",
+        [],
+        [shape(), shape()],
+        [shape(key=f"k{i}") for i in range(31)],
+        [shape(key="A b")],
+        [shape(name=" ")],
+        [shape(deck=1)],
+        [shape(size=9)],
+        [shape(more=1)],
+        [shape(parts=[])],
+        [shape(parts=[SQUARE[:2]])],
+        [shape(parts=[[[0, 0], [1, 1], [2]]])],
+        [shape(parts=[[[0, 0], [1, 1], [float("nan"), 0]]])],
+        [shape(parts=[[[0, -1], [1, -1], [1, 0]]])],  # nothing above its foot
+        [shape(parts=[[[-9, 0], [9, 0], [0, 0.1]]])],  # too wide for its height
+        [shape(parts=[SQUARE * 300])],
+    ],
+)
+def test_a_wrong_shape_is_refused(bad: Any) -> None:
+    with pytest.raises(ServiceError) as exc:
+        shapes.parse(bad)
+    assert exc.value.code == "invalid_marker_shapes"
+
+
+def test_the_water_hides_what_is_below_it() -> None:
+    assert shapes.above(SQUARE, 0.5) == [
+        [0.5, 0.5],
+        [0.5, 1.0],
+        [-0.5, 1.0],
+        [-0.5, 0.5],
+    ]
+    assert shapes.above(SQUARE, 2) == []
+
+
+def test_an_image_outlives_its_shape() -> None:
+    (m,) = markers.shaped(Collection(), [marker(kind="gone")])
+    assert m["shape"] == shapes.UNKNOWN
 
 
 def test_what_cannot_be_drawn_is_named() -> None:
     view = field.View.parse(VIEW)
-    placed = [marker("A"), marker("B", text=" "), marker("C", x=-12, y=33)]
+    placed = dressed(marker("A"), marker("B", text=" "), marker("C", x=-12, y=33))
     assert markers.problems(view, field.SIZE, placed) == ["B", "C"]
 
 
@@ -187,8 +306,8 @@ def test_the_markers_replace_the_grey_figures(
     assert (row.state, row.markers) == ("ready", [a, b])
     (call,) = fake.calls
     with Image.open(io.BytesIO(call["plan"][0])) as plan:
-        x, y, _ = markers.place(field.View.parse(VIEW), plan.size, a)
-        assert is_pink(plan.convert("RGB").getpixel((round(x), round(y) - 4)))
+        x, y, _ = markers.place(field.View.parse(VIEW), plan.size, *dressed(a))
+        assert is_pink(plan.convert("RGB").getpixel((round(x), round(y) - 12)))
     for text in ("- A (dans l'eau) = Gardien, bonnet rouge n° 1", "= Arbitre", SCENE):
         assert text in call["prompt"]
     # They would contradict the markers.

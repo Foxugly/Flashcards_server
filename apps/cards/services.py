@@ -33,6 +33,7 @@ from apps.collections_app.permissions import can_edit, is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
 from apps.collections_app.workflow import can_take, initial_status
 from apps.illustrations.markers import parse as parse_markers
+from apps.illustrations.markers import shapes_of
 from apps.illustrations.models import CardImage, Decor
 
 __all__ = [
@@ -303,7 +304,7 @@ def create_card(
         code=format_code(collection, number),
         image_prompt=image_prompt,
         decor=_decor(collection, decor),
-        markers=parse_markers(markers or []),
+        markers=parse_markers(markers or [], shapes_of(collection)),
         category=_category(collection, category_id),
         level=_check_level(collection, level),
         status=initial_status(collection),
@@ -422,7 +423,7 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
         )
         fresh.decor = decor
     if "markers" in data:
-        markers = parse_markers(data["markers"])
+        markers = parse_markers(data["markers"], shapes_of(collection))
         rec.field(
             fresh,
             "markers",

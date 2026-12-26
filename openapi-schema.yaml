@@ -3048,6 +3048,11 @@ components:
           items:
             $ref: '#/components/schemas/MarkerElement'
           readOnly: true
+        marker_shapes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkerShape'
+          readOnly: true
         image_plan_url:
           type: string
           nullable: true
@@ -3080,6 +3085,7 @@ components:
       - languages
       - last_number
       - marker_elements
+      - marker_shapes
       - max_level
       - name
       - pending_transfer
@@ -3375,18 +3381,6 @@ components:
       - detail
       - kind
       - severity
-    KindEnum:
-      enum:
-      - water
-      - standing
-      - seated
-      - object
-      type: string
-      description: |-
-        * `water` - water
-        * `standing` - standing
-        * `seated` - seated
-        * `object` - object
     LabelText:
       type: object
       properties:
@@ -3446,7 +3440,8 @@ components:
           type: string
           maxLength: 1
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          type: string
+          maxLength: 40
         x:
           type: number
           format: double
@@ -3477,7 +3472,8 @@ components:
           type: string
           maxLength: 60
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          type: string
+          maxLength: 40
         size:
           type: number
           format: double
@@ -3489,6 +3485,36 @@ components:
       - name
       - size
       - text
+    MarkerShape:
+      type: object
+      description: The outline of what is placed on a decor (`apps.illustrations.shapes`).
+      properties:
+        key:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 60
+        deck:
+          type: boolean
+        size:
+          type: number
+          format: double
+        parts:
+          type: array
+          items:
+            type: array
+            items:
+              type: array
+              items:
+                type: number
+                format: double
+      required:
+      - deck
+      - key
+      - name
+      - parts
+      - size
     MeResponse:
       type: object
       properties:
@@ -3727,6 +3753,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarkerElement'
+        marker_shapes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkerShape'
         translations:
           type: object
           additionalProperties:
