@@ -62,8 +62,8 @@ def is_pink(pixel: tuple[int, ...]) -> bool:
         [marker(kind="fish")],
         [marker(x=float("nan"))],
         [marker(x=True)],
-        [marker(x=99)],
-        [marker(z=9)],
+        [marker(x=999)],
+        [marker(z=11)],
         [marker(text="a" * 301)],
         [marker(text=None)],
         [marker(more=1)],
@@ -393,7 +393,7 @@ def test_routes(env, card, decor) -> None:
     assert api.get(url).json()["markers"] == []
     out = api.patch(url, {"markers": [marker()]}, format="json")
     assert out.json()["markers"] == [marker(size=0.38)]
-    bad = api.patch(url, {"markers": [marker(x=99)]}, format="json")
+    bad = api.patch(url, {"markers": [marker(x=999)]}, format="json")
     assert (bad.status_code, bad.json()["code"]) == (400, "invalid_markers")
     # The camera of the picture on which they are placed, not the one being edited.
     decors.update_decor(decor, owner, data={"view": {**VIEW, "zoom": 1.0}})

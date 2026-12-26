@@ -82,11 +82,12 @@ def start_generation(card: Flashcard, actor: Any) -> CardImage:
 
 def _check_markers(version: DecorImage, placed: list[markers.Marker]) -> None:
     """Before the image is paid: every marker is explained and in the picture."""
-    if version.view is None:
+    view = version.camera()
+    if view is None:
         raise ServiceError(
             "markers_need_view", "Markers need a decor drawn from a viewpoint."
         )
-    wrong = markers.problems(field.View.parse(version.view), field.SIZE, placed)
+    wrong = markers.problems(view, field.SIZE, placed)
     if wrong:
         raise ServiceError(
             "markers_incomplete", f"Not explained or out of frame: {', '.join(wrong)}."
@@ -197,9 +198,10 @@ def _draw_on_decor(row: CardImage) -> None:
         content, row.model = _ask(row, jobs.attachment(row.parent.file), None)
         _keep(row, content, _examined(row, content, backdrop[0]))
         return
-    if row.markers and version.view is not None:
+    view = version.camera()
+    if row.markers and view is not None:
         placed = markers.shaped(row.card.collection, row.markers)
-        guide = markers.attachment(version.view, backdrop[0], placed)
+        guide = markers.attachment(view, backdrop[0], placed)
     else:
         guide = decors.scale_image(version)
     content, row.model = _ask(row, backdrop, guide)
@@ -286,7 +288,7 @@ def check_scene(
 def _markers(card: Flashcard, decor: Decor | None) -> dict[str, Any]:
     if decor is None or not card.markers:
         return {}
-    view = decor.current.view if decor.current else decor.view
+    view = (decor.current or decor).camera()
     placed = markers.shaped(card.collection, card.markers)
     return {"markers": markers.described(view, placed)}
 

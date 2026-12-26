@@ -24,6 +24,7 @@ urlpatterns = [
     path(C, collections.CollectionDetailView.as_view()),
     path(C + "image-plan/", collections.CollectionImagePlanView.as_view()),
     path(C + "decors/", decors.DecorListView.as_view()),
+    path(C + "terrain/preview/", decors.TerrainPreviewView.as_view()),
     path(C + "decors/preview/", decors.DecorPreviewView.as_view()),
     path(C + "decors/<int:decor_id>/", decors.DecorDetailView.as_view()),
     path(C + "decors/<int:decor_id>/base/", decors.DecorBaseView.as_view()),

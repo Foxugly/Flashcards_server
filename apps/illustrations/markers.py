@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from PIL import Image, ImageDraw, ImageFont
 
 from apps.collections_app.errors import ServiceError
-from apps.illustrations import field, shapes
+from apps.illustrations import field, shapes, terrain
 from apps.illustrations.shapes import Bad, Shape, number, text
 
 if TYPE_CHECKING:
@@ -26,9 +26,10 @@ Element = dict[str, Any]
 
 TEXT_MAX = 300
 LIMITS = {
-    "x": field.VIEW_LIMITS["x"],
-    "y": field.VIEW_LIMITS["y"],
-    "z": (-field.DEPTH, 3.0),
+    # Wide: what counts is that it shows in the picture (`problems`).
+    "x": terrain.PLACE,
+    "y": terrain.PLACE,
+    "z": (-10.0, 10.0),
 }
 ELEMENTS_MAX = 40
 _USUAL = {s["key"]: s["size"] for s in shapes.DEFAULTS}
@@ -131,20 +132,20 @@ def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
     return out
 
 
-def _at(m: Marker) -> field.Vec:
-    base = field.DECK if m["shape"]["deck"] else 0.0
+def _at(view: field.View, m: Marker) -> field.Vec:
+    base = view.terrain["ground"]["z"] if m["shape"]["deck"] else 0.0
     return (m["x"], m["y"], base + m["z"])
 
 
 def place(view: field.View, size: tuple[int, int], m: Marker) -> field.Point:
     """Pixel x, y of its foot, and how many pixels one metre measures there."""
-    return field.Camera(view, size).project(_at(m))
+    return field.Camera(view, size).project(_at(view, m))
 
 
-def _visible(cam: field.Camera, m: Marker) -> bool:
-    x, y, _ = cam.project(_at(m))
+def _visible(cam: field.Camera, view: field.View, m: Marker) -> bool:
+    x, y, _ = cam.project(_at(view, m))
     inside = 0 <= x < cam.w and 0 <= y < cam.h
-    return cam.depth(_at(m)) > field.NEAR and inside
+    return cam.depth(_at(view, m)) > field.NEAR and inside
 
 
 def problems(
@@ -152,7 +153,9 @@ def problems(
 ) -> list[str]:
     """The letters that nothing explains or that are out of the picture."""
     cam = field.Camera(view, size)
-    return [m["ref"] for m in placed if not m["text"].strip() or not _visible(cam, m)]
+    return [
+        m["ref"] for m in placed if not m["text"].strip() or not _visible(cam, view, m)
+    ]
 
 
 def _called(m: Marker) -> str:
@@ -166,15 +169,13 @@ def legend(placed: list[Marker]) -> str:
     )
 
 
-def described(
-    view: dict[str, Any] | None, placed: list[Marker]
-) -> list[dict[str, Any]]:
+def described(view: field.View | None, placed: list[Marker]) -> list[dict[str, Any]]:
     """For Claude: what each letter is, and where in the picture (percent)."""
     out = []
     for m in placed:
         row = {"ref": m["ref"], "kind": _called(m), "text": m["text"]}
         if view is not None:
-            x, y, _ = place(field.View.parse(view), field.SIZE, m)
+            x, y, _ = place(view, field.SIZE, m)
             row["left"] = round(100 * x / field.SIZE[0])
             row["top"] = round(100 * y / field.SIZE[1])
         out.append(row)
@@ -202,8 +203,8 @@ def draw(view: field.View, backdrop: Image.Image, placed: list[Marker]) -> Image
     d = ImageDraw.Draw(image)
     cam = field.Camera(view, image.size)
     tops = []
-    for m in sorted(placed, key=lambda m: -cam.depth(_at(m))):
-        p = cam.project(_at(m))
+    for m in sorted(placed, key=lambda m: -cam.depth(_at(view, m))):
+        p = cam.project(_at(view, m))
         tops.append((m["ref"], p[0], _figure(d, m, p, view.split)))
     # The letters last: no figure may hide one, and they do not cover each other.
     r = image.width / 80
@@ -224,8 +225,8 @@ def draw(view: field.View, backdrop: Image.Image, placed: list[Marker]) -> Image
     return image
 
 
-def attachment(view: dict[str, Any], backdrop: bytes, placed: list[Marker]) -> tuple:
+def attachment(view: field.View, backdrop: bytes, placed: list[Marker]) -> tuple:
     with Image.open(io.BytesIO(backdrop)) as image:
         out = io.BytesIO()
-        draw(field.View.parse(view), image, placed).save(out, "JPEG", quality=92)
+        draw(view, image, placed).save(out, "JPEG", quality=92)
     return out.getvalue(), "image/jpeg"

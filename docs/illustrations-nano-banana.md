@@ -121,3 +121,7 @@ les cartes, et une forme utilisée ne se supprime pas (`shape_in_use`).
 Rien du sujet n'est dans le code : `apps/illustrations/presets/*.json` contient les textes de départ (`water-polo`,
 `blank`). Une collection a un modèle (`Collection.preset`) et ne garde que les textes qu'elle a changés
 (`Collection.ai_texts`, onglet « Consignes »). `tests/golden/water-polo-prompts.json` fige les prompts water-polo.
+
+Le terrain est aussi une donnée (`terrain` du modèle, `Collection.terrain` une fois changé, `apps/illustrations/terrain.py`) :
+dimensions, bassin, zones, lignes et objets, en mètres. Le terrain water-polo est verrouillé : il se déverrouille d'abord,
+seul. Chaque version de décor garde le terrain qu'elle montre (`DecorImage.terrain`).

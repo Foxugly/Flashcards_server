@@ -9,7 +9,8 @@ import pytest
 from PIL import Image, ImageDraw
 
 from apps.collections_app.errors import ServiceError
-from apps.illustrations import field
+from apps.illustrations import field, review
+from apps.illustrations.terrain import DEFAULT
 
 FOLDER = Path(__file__).parents[1] / "data" / "image-prompts"
 DECORS = json.loads((FOLDER / "reglement-wp.json").read_text(encoding="utf-8"))[
@@ -42,19 +43,18 @@ def test_the_versioned_backdrops_have_the_right_field(decor) -> None:
     others were made before the outer lines."""
     with Image.open(FOLDER / decor["image"]) as image:
         wrong = field.missing_lines(field.View.parse(decor["view"]), image)
-    old = {"outer line"} if decor["name"] != "Vue générale" else set()
-    assert set(wrong) <= old
+    old = {"Lignes extérieures"} if decor["name"] != "Vue générale" else set()
+    assert {w.rsplit(" ", 1)[0] for w in wrong} <= old
 
 
 def test_white_lines_go_on_to_the_walls_of_the_pool() -> None:
-    outer = [ln for ln in field.lines() if ln.name == "outer line"]
+    outer = [ln for ln in field.lines() if ln.name.startswith("Lignes ext")]
     assert {ln.color for ln in outer} == {field.WHITE}
     ends = {p for ln in outer for p in (ln.start, ln.end)}
-    west, east = -field.BEHIND, field.LENGTH + field.BEHIND
-    north, south = -field.BESIDE, field.WIDTH + field.BESIDE
-    for y in (0.0, field.WIDTH):  # the touch lines
+    (west, north), (east, south) = DEFAULT["pool"]["low"], DEFAULT["pool"]["high"]
+    for y in (0, 20):  # the touch lines
         assert {(west, y), (east, y)} <= ends
-    for x in (0.0, -1.0, field.LENGTH, field.LENGTH + 1):  # both goal lines
+    for x in (0, -1, 25, 26):  # both goal lines
         assert {(x, north), (x, south)} <= ends
 
 
@@ -63,11 +63,11 @@ def test_an_outer_line_gone_is_named_and_is_not_another_field() -> None:
     image = drawn(view)
     cam, pen = field.Camera(view, image.size), ImageDraw.Draw(image)
     for ln in field.lines():
-        if ln.name == "outer line":
+        if ln.name.startswith("Lignes ext"):
             ends = [cam.project((*p, 0.03))[:2] for p in (ln.start, ln.end)]
             pen.line(ends, fill="#35b5d6", width=14)
-    assert "outer line" in field.missing_lines(view, image)
-    assert "framing" not in field.missing_lines(view, image)
+    wrong = field.missing_lines(view, image)
+    assert wrong == ["Lignes extérieures gauches", "Lignes extérieures droites"]
 
 
 def test_another_framing_is_seen() -> None:
@@ -78,10 +78,10 @@ def test_another_framing_is_seen() -> None:
 def test_a_line_gone_or_recoloured_is_seen() -> None:
     image = drawn()
     line(image, (0, 13.7), (0, 17.9), "#35b5d6")
-    assert field.missing_lines(CORNER, image) == ["goal line"]
+    assert field.missing_lines(CORNER, image) == ["Ligne de but gauche"]
     image = drawn()
     line(image, (6.2, 20), (18.8, 20), field.RED)
-    assert field.missing_lines(CORNER, image) == ["touch line (bench side)"]
+    assert field.missing_lines(CORNER, image) == ["Ligne de touche côté bancs"]
 
 
 def test_a_player_may_hide_a_little_of_a_line() -> None:
@@ -100,19 +100,25 @@ def test_lines_added_are_seen() -> None:
 
     add((-1, 20), (-5, 20), field.RED)
     add((-1, 0), (-5, 0), field.RED)
-    assert "line past the corner" in field.missing_lines(view, image)
+    said = [p["detail"] for p in review.field_problems(view, field.png(image))]
+    assert (
+        "Hors du champ de jeu, des flotteurs sont rouges au lieu d'être blancs." in said
+    )
     image = drawn(view)
     pen = ImageDraw.Draw(image)
     for a, b in (((0, 2), (-1, 2)), ((-1, 2), (-1, 0)), ((-1, 0), (0, 0))):
         add(a, b, field.RED)
-    assert field.missing_lines(view, image) == ["re-entry area (table side)"]
+    assert field.missing_lines(view, image) == ["Zone de rentrée côté table gauche"]
 
 
 def test_benches_are_turned_to_the_centre_behind_the_goal_lines() -> None:
     """45 degrees from the touch line, and never in front of the goal line."""
-    reach = field.BENCH_HALF * 0.7071
-    assert 0 < field.BENCH_BEHIND - reach < 1
-    assert field.BENCH_Y - reach > field.WIDTH + field.BESIDE
+    left, right = (o for o in DEFAULT["objects"] if o["kind"] == "bench")
+    reach = left["width"] / 2 * 0.7071
+    assert 0 < -left["x"] - reach < 1
+    assert left["y"] - reach > DEFAULT["pool"]["high"][1]
+    assert (left["angle"], right["angle"]) == (315, 225)
+    assert right["x"] - 25 == -left["x"] and right["y"] == left["y"]
 
 
 @pytest.mark.parametrize(

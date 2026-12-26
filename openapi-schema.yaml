@@ -2183,6 +2183,40 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/terrain/preview/:
+    post:
+      operationId: terrain_preview
+      description: A terrain in perspective, while it is being changed.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TerrainPreview'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TerrainPreview'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TerrainPreview'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+          description: The drawing
   /api/v1/collections/{slug}/transfer/:
     get:
       operationId: transfer_retrieve
@@ -3074,6 +3108,10 @@ components:
           items:
             $ref: '#/components/schemas/AiText'
           readOnly: true
+        terrain:
+          allOf:
+          - $ref: '#/components/schemas/Terrain'
+          readOnly: true
         image_plan_url:
           type: string
           nullable: true
@@ -3114,6 +3152,25 @@ components:
       - preset
       - role
       - slug
+      - terrain
+    ColorEnum:
+      enum:
+      - white
+      - red
+      - yellow
+      - green
+      - blue
+      - orange
+      - black
+      type: string
+      description: |-
+        * `white` - white
+        * `red` - red
+        * `yellow` - yellow
+        * `green` - green
+        * `blue` - blue
+        * `orange` - orange
+        * `black` - black
     Confirm:
       type: object
       properties:
@@ -3204,6 +3261,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/DecorView'
           nullable: true
+        image_terrain:
+          allOf:
+          - $ref: '#/components/schemas/Terrain'
+          nullable: true
+          readOnly: true
         outdated:
           type: boolean
           readOnly: true
@@ -3219,6 +3281,7 @@ components:
       - base_url
       - cards
       - id
+      - image_terrain
       - image_url
       - images
       - name
@@ -3404,6 +3467,24 @@ components:
       - detail
       - kind
       - severity
+    KindEnum:
+      enum:
+      - goal
+      - bench
+      - table
+      - cone
+      - box
+      - post
+      - net
+      type: string
+      description: |-
+        * `goal` - goal
+        * `bench` - bench
+        * `table` - table
+        * `cone` - cone
+        * `box` - box
+        * `post` - post
+        * `net` - net
     LabelText:
       type: object
       properties:
@@ -3782,6 +3863,10 @@ components:
             $ref: '#/components/schemas/MarkerShape'
         preset:
           $ref: '#/components/schemas/PresetEnum'
+        terrain:
+          allOf:
+          - $ref: '#/components/schemas/Terrain'
+          nullable: true
         ai_texts:
           type: object
           additionalProperties:
@@ -4063,6 +4148,243 @@ components:
       - key
       - name
       - sort_order
+    StyleEnum:
+      enum:
+      - floats
+      - paint
+      type: string
+      description: |-
+        * `floats` - floats
+        * `paint` - paint
+    Terrain:
+      type: object
+      description: In metres, seen from above (`apps.illustrations.terrain`).
+      properties:
+        locked:
+          type: boolean
+        size:
+          type: array
+          items:
+            type: number
+            format: double
+        hall:
+          $ref: '#/components/schemas/TerrainHall'
+        ground:
+          $ref: '#/components/schemas/TerrainGround'
+        pool:
+          allOf:
+          - $ref: '#/components/schemas/TerrainPool'
+          nullable: true
+        zones:
+          type: array
+          items:
+            $ref: '#/components/schemas/TerrainZone'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/TerrainLine'
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TerrainObject'
+        figures:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+              format: double
+      required:
+      - figures
+      - ground
+      - hall
+      - lines
+      - locked
+      - objects
+      - pool
+      - size
+      - zones
+    TerrainGround:
+      type: object
+      properties:
+        z:
+          type: number
+          format: double
+        color:
+          type: string
+      required:
+      - color
+      - z
+    TerrainHall:
+      type: object
+      properties:
+        low:
+          type: array
+          items:
+            type: number
+            format: double
+        high:
+          type: array
+          items:
+            type: number
+            format: double
+        height:
+          type: number
+          format: double
+      required:
+      - height
+      - high
+      - low
+    TerrainLine:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        problem:
+          type: string
+          maxLength: 300
+        style:
+          $ref: '#/components/schemas/StyleEnum'
+        width:
+          type: number
+          format: double
+        checked:
+          type: boolean
+        framing:
+          type: boolean
+        surface:
+          type: boolean
+        forbidden:
+          type: boolean
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TerrainSegment'
+      required:
+      - checked
+      - forbidden
+      - framing
+      - name
+      - problem
+      - segments
+      - style
+      - surface
+      - width
+    TerrainObject:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        name:
+          type: string
+          maxLength: 80
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        angle:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        depth:
+          type: number
+          format: double
+        height:
+          type: number
+          format: double
+        seats:
+          type: integer
+        color:
+          type: string
+      required:
+      - angle
+      - color
+      - depth
+      - height
+      - kind
+      - name
+      - seats
+      - width
+      - x
+      - y
+    TerrainPool:
+      type: object
+      properties:
+        low:
+          type: array
+          items:
+            type: number
+            format: double
+        high:
+          type: array
+          items:
+            type: number
+            format: double
+        depth:
+          type: number
+          format: double
+      required:
+      - depth
+      - high
+      - low
+    TerrainPreview:
+      type: object
+      properties:
+        terrain:
+          $ref: '#/components/schemas/Terrain'
+        view:
+          allOf:
+          - $ref: '#/components/schemas/DecorView'
+          nullable: true
+      required:
+      - terrain
+    TerrainSegment:
+      type: object
+      properties:
+        start:
+          type: array
+          items:
+            type: number
+            format: double
+        end:
+          type: array
+          items:
+            type: number
+            format: double
+        color:
+          $ref: '#/components/schemas/ColorEnum'
+      required:
+      - color
+      - end
+      - start
+    TerrainZone:
+      type: object
+      properties:
+        low:
+          type: array
+          items:
+            type: number
+            format: double
+        high:
+          type: array
+          items:
+            type: number
+            format: double
+        name:
+          type: string
+          maxLength: 80
+        color:
+          type: string
+      required:
+      - color
+      - high
+      - low
+      - name
     TokenRefreshResponse:
       type: object
       properties:
