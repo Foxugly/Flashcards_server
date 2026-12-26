@@ -9,6 +9,7 @@
     "only_the_scene": "Dessine seulement les personnes et les objets que la scène demande. Une personne peut cacher une partie d'une ligne ; elle continue derrière elle sans changer. Si la scène décrit un autre cadrage, garde celui du décor.",
     "retouch": "Modifie l'image jointe en appliquant uniquement la consigne suivante. Garde tout le reste identique : composition, cadrage, personnages, couleurs, style.",
     "decor": "L'image jointe est le tracé à l'échelle d'un décor vide. Transforme-la en décor illustré, dans le style demandé.",
+    "decor_photo": "L'image jointe est une photo ou un dessin qui sert de modèle au décor. Redessine-la en décor illustré, dans le style demandé, sans les personnes qui s'y trouvent.",
     "decor_empty": "Le décor est vide : aucune personne, aucun texte, aucun objet qui n'est pas sur le tracé.",
     "plan_generation": "L'image jointe est le plan de référence, à l'échelle. Reprends exactement ses positions, ses proportions et l'ordre de ses couleurs, mais pas son style schématique : dessine une seule scène, en perspective, avec le cadrage et le style demandés. N'ajoute rien que le plan contredit.",
     "plan_retouch": "La première image jointe est celle à modifier. La seconde est le plan de référence, à l'échelle : ne la dessine pas, sers-t'en seulement pour placer correctement ce que la consigne demande de corriger.",

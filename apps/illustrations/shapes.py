@@ -23,7 +23,7 @@ Polygon = list[list[float]]
 Bad = Callable[[str], ServiceError]
 
 NAME_MAX, SHAPES_MAX = 60, 30
-SIZE_LIMITS = (0.05, 3.0)
+SIZE_LIMITS = (0.05, 20.0)
 PARTS_MAX, POINTS_MAX = 30, 1000
 #: An outline goes no farther than this from its foot, in heights.
 REACH = 10.0

@@ -28,6 +28,8 @@ urlpatterns = [
     path(C + "decors/preview/", decors.DecorPreviewView.as_view()),
     path(C + "decors/<int:decor_id>/", decors.DecorDetailView.as_view()),
     path(C + "decors/<int:decor_id>/base/", decors.DecorBaseView.as_view()),
+    path(C + "decors/landmarks/", decors.LandmarksView.as_view()),
+    path(C + "decors/<int:decor_id>/base/use/", decors.DecorBaseUseView.as_view()),
     path(C + "decors/<int:decor_id>/generate/", decors.DecorGenerateView.as_view()),
     path(
         C + "decors/<int:decor_id>/images/<int:image_id>/",

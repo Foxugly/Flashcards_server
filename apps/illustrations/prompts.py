@@ -20,10 +20,11 @@ def _join(*parts: str) -> str:
     return "\n\n".join(p for p in parts if p)
 
 
-def decor(collection: Collection, prompt: str) -> str:
-    """The empty backdrop, from the drawing `field.render` makes of its view."""
+def decor(collection: Collection, prompt: str, *, photo: bool = False) -> str:
+    """The empty backdrop, from the drawing `field.render` makes of its view, or from
+    the owner's picture (`photo`)."""
     return _join(
-        text(collection, "decor"),
+        text(collection, "decor_photo" if photo else "decor"),
         text(collection, "keep_lines"),
         _section(
             "Contexte général, pour le style seulement", collection.image_guidelines
