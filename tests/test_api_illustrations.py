@@ -87,6 +87,21 @@ def test_retouch(env, card, fake, django_capture_on_commit_callbacks) -> None:  
     assert len(fake.calls) == 1
 
 
+def test_delete_an_image(env, card) -> None:
+    api = client_for(env[2])
+    first = upload(card, env[2])
+    second = upload(card, env[2])
+    path = url(card, f"images/{first.pk}/")
+    assert client_for(make_user("s@x.be")).delete(path).status_code in (403, 404)
+    resp = api.delete(path)
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["image_url"].endswith(second.file.name)
+    assert [r["id"] for r in api.get(url(card)).json()] == [second.pk]
+    assert api.delete(path).status_code == 404
+    resp = api.delete(url(card, f"images/{second.pk}/"))
+    assert resp.json()["image_url"] is None
+
+
 def test_adapt_scene(env, card, claude) -> None:  # noqa: F811
     api = client_for(env[2])
     path = url(card, "image-scene/adapt/")

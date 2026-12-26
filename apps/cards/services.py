@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import os
 import re
+from functools import partial
 from typing import Any
 
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.audit.recorder import ChangeRecorder
@@ -37,6 +40,7 @@ __all__ = [
     "archive_card",
     "clear_image",
     "create_card",
+    "delete_gallery_image",
     "restore_card",
     "set_image",
     "transition_card",
@@ -572,6 +576,43 @@ def use_image(card: Flashcard, actor: Any, image: CardImage) -> Flashcard:
         fresh.updated_by = actor
         fresh.save()
         rec.flush()
+    return _refresh_into(card, fresh)
+
+
+@transaction.atomic
+def delete_gallery_image(card: Flashcard, actor: Any, image: CardImage) -> Flashcard:
+    """For good: the row and its file. A card showing this image is left without one."""
+    _require_editor(actor, card.collection)
+    fresh = _locked(card)
+    row = fresh.images.filter(pk=image.pk).first()
+    if row is None:
+        raise ServiceError("image_not_ready", "This image cannot be deleted.", 409)
+    running = fresh.images.filter(state=CardImage.RUNNING)
+    if running.filter(Q(pk=row.pk) | Q(parent=row)).exists():
+        raise ServiceError("image_running", "An image is still being made.", 409)
+    name = row.file.name
+    row.delete()
+    if name:
+        rec = ChangeRecorder(actor, card.collection)
+        rec.field(
+            fresh, "gallery", name, None, object_type="flashcard", flashcard=fresh
+        )
+        in_use = fresh.image.name == name and not fresh.images.filter(file=name)
+        if in_use:
+            rec.field(
+                fresh, "image", name, None, object_type="flashcard", flashcard=fresh
+            )
+            fresh.image = None
+            fresh.image_source_sha256 = ""
+            fresh.updated_by = actor
+            fresh.save()
+        rec.flush()
+        if not (
+            CardImage.objects.filter(file=name).exists()
+            or Flashcard.objects.filter(image=name).exists()
+        ):
+            # After the commit; an error there must not fail a deletion already made.
+            transaction.on_commit(partial(default_storage.delete, name), robust=True)
     return _refresh_into(card, fresh)
 
 

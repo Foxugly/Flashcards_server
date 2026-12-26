@@ -54,6 +54,7 @@ urlpatterns = [
     path(CARD + "image/", cards.CardImageView.as_view()),
     path(CARD + "images/", illustrations.CardImageListView.as_view()),
     path(CARD + "images/generate/", illustrations.CardImageGenerateView.as_view()),
+    path(CARD + "images/<int:image_id>/", illustrations.CardImageItemView.as_view()),
     path(
         CARD + "images/<int:image_id>/retouch/",
         illustrations.CardImageRetouchView.as_view(),

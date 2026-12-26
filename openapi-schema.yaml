@@ -1050,6 +1050,38 @@ paths:
                 items:
                   $ref: '#/components/schemas/CardImageOut'
           description: ''
+  /api/v1/collections/{slug}/cards/{code}/images/{image_id}/:
+    delete:
+      operationId: cards_images_delete
+      description: Deletes this image and its file for good. A card that shows it
+        is left without an image.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: image_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardDetail'
+          description: ''
   /api/v1/collections/{slug}/cards/{code}/images/{image_id}/retouch/:
     post:
       operationId: cards_images_retouch

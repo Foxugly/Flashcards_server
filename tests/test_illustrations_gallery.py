@@ -104,6 +104,75 @@ def test_clear_keeps_the_gallery(env, card) -> None:
     assert not card.image and card.images.count() == 1
 
 
+def test_delete_removes_the_row_and_its_file(
+    env, card, django_capture_on_commit_callbacks
+) -> None:
+    _, _, mod = env
+    services.set_image(card, mod, png())
+    old = card.images.get()
+    services.set_image(card, mod, png("blue"))
+    shown = card.image.name
+    with django_capture_on_commit_callbacks(execute=True):
+        services.delete_gallery_image(card, mod, old)
+        assert default_storage.exists(old.file.name)  # not before the commit
+    assert not default_storage.exists(old.file.name)
+    assert card.images.get().file.name == card.image.name == shown
+    assert default_storage.exists(shown)
+    log = ChangeLog.objects.order_by("-id").first()
+    assert (log.object_type, log.field) == ("flashcard", "gallery")
+    assert (log.before, log.after) == (old.file.name, None)
+
+
+def test_delete_the_image_in_use_leaves_the_card_without_one(
+    env, card, django_capture_on_commit_callbacks
+) -> None:
+    _, _, mod = env
+    services.set_image(card, mod, png(), source_sha256="a" * 64)
+    row = card.images.get()
+    with django_capture_on_commit_callbacks(execute=True):
+        services.delete_gallery_image(card, mod, row)
+    assert not card.image and card.image_source_sha256 == ""
+    assert not card.images.exists()
+    assert not default_storage.exists(row.file.name)
+    fields = ChangeLog.objects.order_by("-id").values_list("field", flat=True)[:2]
+    assert set(fields) == {"image", "gallery"}
+
+
+def test_delete_keeps_a_file_shared_with_another_row(
+    env, card, django_capture_on_commit_callbacks
+) -> None:
+    _, _, mod = env
+    services.set_image(card, mod, png())
+    row = card.images.get()
+    CardImage.objects.create(card=card, file=row.file.name, origin="upload")
+    with django_capture_on_commit_callbacks(execute=True):
+        services.delete_gallery_image(card, mod, row)
+    assert default_storage.exists(row.file.name)
+    assert card.image.name == row.file.name  # its twin is still in the gallery
+
+
+def test_delete_refuses(env, card) -> None:
+    c, _, mod = env
+    services.set_image(card, mod, png())
+    mine = card.images.get()
+    running = CardImage.objects.create(
+        card=card, origin="retouched", state="running", parent=mine
+    )
+    busy = ("image_running", 409)
+    assert refused(services.delete_gallery_image, card, mod, running) == busy
+    assert refused(services.delete_gallery_image, card, mod, mine) == busy
+    CardImage.objects.filter(pk=running.pk).update(state="failed")
+    stranger = make_user("s@x.be")
+    assert (
+        refused(services.delete_gallery_image, card, stranger, mine)[0] == "forbidden"
+    )
+    other = services.create_card(c, mod)
+    assert refused(services.delete_gallery_image, other, mod, mine)[1] == 409
+    services.archive_card(card, mod)
+    assert refused(services.delete_gallery_image, card, mod, mine)[0] == "card_archived"
+    assert card.images.count() == 2
+
+
 def test_clone_has_only_its_current_image(env, card) -> None:
     _, _, mod = env
     services.set_image(card, mod, png())
