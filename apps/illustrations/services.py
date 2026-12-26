@@ -65,7 +65,7 @@ def start_generation(card: Flashcard, actor: Any) -> CardImage:
         raise ServiceError("decor_not_ready", "This decor has no validated image yet.")
     version = decor.current if decor is not None else None
     if version is not None and placed:
-        _check_markers(version, placed)
+        _check_markers(version, markers.shaped(card.collection, placed))
     collection = card.collection
     return _start(
         CardImage(
@@ -108,7 +108,7 @@ def _scene_prompt(
         scene,
         problems,
         scaled=version.view is not None,
-        markers=markers.legend(placed),
+        markers=markers.legend(markers.shaped(collection, placed)),
     )
 
 
@@ -198,7 +198,8 @@ def _draw_on_decor(row: CardImage) -> None:
         _keep(row, content, _examined(row, content, backdrop[0]))
         return
     if row.markers and version.view is not None:
-        guide = markers.attachment(version.view, backdrop[0], row.markers)
+        placed = markers.shaped(row.card.collection, row.markers)
+        guide = markers.attachment(version.view, backdrop[0], placed)
     else:
         guide = decors.scale_image(version)
     content, row.model = _ask(row, backdrop, guide)
@@ -286,7 +287,8 @@ def _markers(card: Flashcard, decor: Decor | None) -> dict[str, Any]:
     if decor is None or not card.markers:
         return {}
     view = decor.current.view if decor.current else decor.view
-    return {"markers": markers.described(view, card.markers)}
+    placed = markers.shaped(card.collection, card.markers)
+    return {"markers": markers.described(view, placed)}
 
 
 def _card_texts(card: Flashcard) -> dict[str, str]:

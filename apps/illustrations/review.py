@@ -121,7 +121,8 @@ def examine(row: CardImage, data: bytes, decor: bytes) -> Verdict:
     collection = row.card.collection
     request: dict[str, Any] = {"scene": row.scene, "decor": version.text}
     if row.markers:
-        request["markers"] = markers.described(version.view, row.markers)
+        placed = markers.shaped(collection, row.markers)
+        request["markers"] = markers.described(version.view, placed)
     if row.instruction:
         request["change_asked"] = row.instruction
     try:
