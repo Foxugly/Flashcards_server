@@ -8,6 +8,7 @@ from functools import partial
 from typing import Any
 
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Max
@@ -19,7 +20,7 @@ from apps.cards.images import clean_generated, clean_image
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import is_owner
-from apps.illustrations import field, jobs, prompts, review, terrain
+from apps.illustrations import field, jobs, photo, prompts, review, terrain
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
@@ -101,6 +102,13 @@ def update_decor(decor: Decor, actor: Any, *, data: dict[str, Any]) -> Decor:
         new["name"] = _name(decor.collection, data["name"], but=decor.pk)
     if "prompt" in data:
         new["prompt"] = _prompt(data["prompt"])
+    if "landmarks" in data:
+        marks = photo.parse(data["landmarks"])
+        if marks is not None:
+            if not fresh.base:
+                raise ServiceError("invalid_landmarks", "There is no picture.")
+            photo.placed(marks)  # refuses the impossible ones
+        new["landmarks"] = marks
     if "view" in data:
         new["view"] = _view(decor.collection, data["view"])
     rec = ChangeRecorder(actor, decor.collection)
@@ -143,6 +151,9 @@ def set_base(decor: Decor, actor: Any, upload: Any | None) -> Decor:
     content = _raster(upload) if upload is not None else None
     fresh = Decor.objects.select_for_update().get(pk=decor.pk)
     old = fresh.base.name or None
+    marks = fresh.landmarks
+    # The marks of another picture say nothing about this one.
+    fresh.landmarks = None if content is None else photo.FLAT
     if content is None:
         fresh.base = ""
     else:
@@ -150,6 +161,7 @@ def set_base(decor: Decor, actor: Any, upload: Any | None) -> Decor:
     fresh.save()
     rec = ChangeRecorder(actor, decor.collection)
     rec.field(fresh, "base", old, fresh.base.name or None, object_type="decor")
+    rec.field(fresh, "landmarks", marks, fresh.landmarks, object_type="decor")
     rec.flush()
     return fresh
 
@@ -200,11 +212,12 @@ def add_image(decor: Decor, actor: Any, upload: Any) -> DecorImage:
     with content.open() as f:
         problems = review.field_problems(decor.camera(), f.read())
     content.seek(0)
+    view, land = decor.placed()
     row = DecorImage(
         decor=decor,
         text=decor.prompt,
-        view=_checked_view(decor),
-        terrain=terrain.snapshot(terrain.of(decor.collection)),
+        view=view,
+        terrain=terrain.snapshot(land),
         base_name=decor.base.name or "",
         problems=problems,
         created_by=actor,
@@ -215,9 +228,14 @@ def add_image(decor: Decor, actor: Any, upload: Any) -> DecorImage:
     return row
 
 
-def _checked_view(decor: Decor) -> dict[str, float] | None:
-    """The view the lines can be checked against: none for the owner's drawing."""
-    return None if decor.base else decor.view
+def use_base(decor: Decor, actor: Any) -> DecorImage:
+    """The owner's picture as it is, without Gemini: a version, to validate."""
+    _require_owner(actor, decor.collection)
+    attached = jobs.attachment(decor.base)
+    if attached is None:
+        raise ServiceError("invalid_decor", "There is no picture.")
+    content = ContentFile(photo.framed(attached[0]), name="base.jpg")
+    return add_image(decor, actor, content)
 
 
 # --- drawing -----------------------------------------------------------------
@@ -230,12 +248,13 @@ def start_decor(decor: Decor, actor: Any) -> DecorImage:
     decor.refresh_from_db()  # under the lock: the text saved last
     if decor.images.filter(state=DecorImage.RUNNING).exists():
         raise jobs.already_running()
+    view, land = decor.placed()
     row = DecorImage.objects.create(
         decor=decor,
         state=DecorImage.RUNNING,
         text=decor.prompt,
-        view=_checked_view(decor),
-        terrain=terrain.snapshot(terrain.of(decor.collection)),
+        view=view,
+        terrain=terrain.snapshot(land),
         base_name=decor.base.name or "",
         model=settings.GEMINI_IMAGE_MODEL,
         created_by=actor,
@@ -255,14 +274,17 @@ def _run(pk: int) -> None:
 def _draw(row: DecorImage) -> None:
     decor = row.decor
     view = row.camera()
-    if view is not None:
+    if not row.base_name:
+        assert view is not None  # noqa: S101 - no picture: drawn from its view
         base = (field.png(field.render(view)), "image/png")
     else:
         attached = jobs.attachment(decor.base)
         if attached is None:  # the drawing was removed meanwhile
             raise gemini.GeminiError("image_ai_refused")
-        base = attached
-    result = gemini.generate(prompts.decor(decor.collection, row.text), image=base)
+        # The marks are on the part that is kept: it must not be cut differently.
+        base = (photo.framed(attached[0]), "image/jpeg") if view else attached
+    said = prompts.decor(decor.collection, row.text, photo=bool(row.base_name))
+    result = gemini.generate(said, image=base)
     refresh_connection()
     jobs.bill(row.created_by, decor.collection, result, "generate_decor", "ok")
     content = jobs.cleaned(result, clean_generated)
@@ -275,7 +297,7 @@ def _draw(row: DecorImage) -> None:
 def scale_image(version: DecorImage) -> tuple[bytes, str] | None:
     """The same view with grey figures: how large a person is at each distance."""
     view = version.camera()
-    if view is None:
+    if view is None or version.base_name:
         return None
     image = field.render(view, ghosts=True)
     return field.png(image), "image/png"

@@ -129,3 +129,10 @@ seul. Chaque version de décor garde le terrain qu'elle montre (`DecorImage.terr
 Chaque forme se pose sur un **niveau** (`Collection.marker_levels`) : nom, hauteur en mètres (vide = le sol du
 terrain, le bord du bassin) et « cache ce qui est dessous ». Niveaux, formes et éléments par défaut viennent du
 modèle (`presets/*.json`) ; une nouvelle collection part d'un modèle (`preset`) ou d'une collection à soi (`copy_from`).
+
+## Photo ou dessin comme décor
+
+Un décor peut partir d'une image du propriétaire (`Decor.base`, `apps/illustrations/photo.py`). `landmarks` dit comment
+elle se mesure : `{width}` = à plat, tant de mètres de large (valeur de départ : 10) ; `{corners, size}` = les quatre coins
+d'un rectangle au sol et ses deux longueurs, d'où la caméra est calculée (`landmarks_impossible` si aucune ne convient).
+L'image est coupée au format des décors, puis redessinée par Gemini ou utilisée telle quelle (`base/use/`).

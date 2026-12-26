@@ -182,7 +182,9 @@ def test_the_owners_own_drawing_replaces_the_view(env, decor, fake, run) -> None
     with_callbacks(run, decors.start_decor, decor, owner)
     row = decor.images.first()
     assert Image.open(io.BytesIO(fake.calls[0]["image"][0])).size == (64, 36)
-    assert (row.view, row.problems) == (None, [])
+    # Flat until the owner measures it: things can already be placed on it.
+    assert (row.view["zoom"], row.problems) == (8, [])
+    assert "photo ou un dessin" in fake.calls[0]["prompt"]
     assert not decors.set_base(decor, owner, None).base
 
 

@@ -17,7 +17,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from apps.api.serializers import TerrainSerializer, _file_url
 from apps.api.views.base import CollectionView
-from apps.illustrations import decors, jobs, terrain
+from apps.illustrations import decors, jobs, photo, terrain
 from apps.illustrations.models import Decor, DecorImage
 
 
@@ -37,6 +37,24 @@ class DecorViewSerializer(serializers.Serializer[Any]):
     target_y = serializers.FloatField()
     target_z = serializers.FloatField()
     zoom = serializers.FloatField()
+
+
+class LandmarksSerializer(serializers.Serializer[Any]):
+    """How the owner's picture is measured (`apps.illustrations.photo`): a flat
+    `width`, or the `corners` of a rectangle on the ground and its `size`."""
+
+    width = serializers.FloatField(required=False)
+    #: [across, down] in parts of the picture: far left, far right, near right, left.
+    corners = serializers.ListField(
+        child=serializers.ListField(child=serializers.FloatField()), required=False
+    )
+    #: Metres across and away.
+    size = serializers.ListField(child=serializers.FloatField(), required=False)
+
+
+class PlaceSerializer(serializers.Serializer[Any]):
+    view = DecorViewSerializer()
+    terrain = TerrainSerializer()
 
 
 class DecorImageSerializer(serializers.Serializer[Any]):
@@ -63,6 +81,8 @@ class DecorOutSerializer(serializers.Serializer[Any]):
     view = DecorViewSerializer(allow_null=True)
     #: The owner's own drawing, used instead of the view.
     base_url = serializers.SerializerMethodField()
+    #: None: nothing can be placed on that drawing.
+    landmarks = LandmarksSerializer(allow_null=True)
     #: The validated image; None: the decor cannot be used yet.
     image_url = serializers.SerializerMethodField()
     #: The camera of that image: markers are placed on it (None: impossible).
@@ -113,6 +133,10 @@ class DecorInSerializer(serializers.Serializer[dict[str, Any]]):
     view = DecorViewSerializer(required=False)
 
 
+class DecorPatchSerializer(DecorInSerializer):
+    landmarks = LandmarksSerializer(required=False, allow_null=True)
+
+
 class _DecorView(CollectionView):
     owner_writes = True
 
@@ -156,11 +180,11 @@ class DecorListView(_DecorView):
 class DecorDetailView(_DecorView):
     @extend_schema(
         operation_id="decors_update",
-        request=DecorInSerializer,
+        request=DecorPatchSerializer,
         responses=DecorOutSerializer,
     )
     def patch(self, request: Request, slug: str, decor_id: int) -> Response:
-        s = DecorInSerializer(data=request.data, partial=True)
+        s = DecorPatchSerializer(data=request.data, partial=True)
         s.is_valid(raise_exception=True)
         decors.update_decor(
             self.decor(decor_id), request.user, data=dict(s.validated_data)
@@ -198,6 +222,33 @@ class DecorBaseView(_DecorView):
     def delete(self, request: Request, slug: str, decor_id: int) -> Response:
         decors.set_base(self.decor(decor_id), request.user, None)
         return self.out(request, decor_id)
+
+
+class DecorBaseUseView(_DecorView):
+    @extend_schema(
+        operation_id="decors_base_use",
+        request=None,
+        responses={201: DecorOutSerializer},
+        description="The owner's picture as it is becomes a version, to validate.",
+    )
+    def post(self, request: Request, slug: str, decor_id: int) -> Response:
+        decors.use_base(self.decor(decor_id), request.user)
+        return self.out(request, decor_id, status.HTTP_201_CREATED)
+
+
+class LandmarksView(_DecorView):
+    @extend_schema(
+        operation_id="decors_landmarks",
+        request=LandmarksSerializer,
+        responses=PlaceSerializer,
+        description="The camera of a picture, while its marks are being placed.",
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        s = LandmarksSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        marks = photo.parse(dict(s.validated_data)) or photo.FLAT
+        view, land = photo.placed(marks)
+        return Response(PlaceSerializer({"view": view, "terrain": land}).data)
 
 
 class DecorGenerateView(_DecorView):

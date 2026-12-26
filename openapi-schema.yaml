@@ -1580,13 +1580,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedDecorIn'
+              $ref: '#/components/schemas/PatchedDecorPatch'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PatchedDecorIn'
+              $ref: '#/components/schemas/PatchedDecorPatch'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PatchedDecorIn'
+              $ref: '#/components/schemas/PatchedDecorPatch'
       security:
       - jwtAuth: []
       responses:
@@ -1675,6 +1675,32 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/decors/{decor_id}/base/use/:
+    post:
+      operationId: decors_base_use
+      description: The owner's picture as it is becomes a version, to validate.
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecorOut'
+          description: ''
   /api/v1/collections/{slug}/decors/{decor_id}/generate/:
     post:
       operationId: decors_generate
@@ -1765,6 +1791,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DecorOut'
+          description: ''
+  /api/v1/collections/{slug}/decors/landmarks/:
+    post:
+      operationId: decors_landmarks
+      description: The camera of a picture, while its marks are being placed.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Landmarks'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Landmarks'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Landmarks'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
           description: ''
   /api/v1/collections/{slug}/decors/preview/:
     post:
@@ -3264,6 +3322,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        landmarks:
+          allOf:
+          - $ref: '#/components/schemas/Landmarks'
+          nullable: true
         image_url:
           type: string
           nullable: true
@@ -3295,6 +3357,7 @@ components:
       - image_terrain
       - image_url
       - images
+      - landmarks
       - name
       - outdated
       - prompt
@@ -3502,6 +3565,27 @@ components:
         name:
           type: string
           maxLength: 120
+    Landmarks:
+      type: object
+      description: |-
+        How the owner's picture is measured (`apps.illustrations.photo`): a flat
+        `width`, or the `corners` of a rectangle on the ground and its `size`.
+      properties:
+        width:
+          type: number
+          format: double
+        corners:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+              format: double
+        size:
+          type: array
+          items:
+            type: number
+            format: double
     LanguagesEnum:
       enum:
       - fr
@@ -3914,7 +3998,7 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/NameText'
-    PatchedDecorIn:
+    PatchedDecorPatch:
       type: object
       properties:
         name:
@@ -3925,6 +4009,10 @@ components:
           maxLength: 4000
         view:
           $ref: '#/components/schemas/DecorView'
+        landmarks:
+          allOf:
+          - $ref: '#/components/schemas/Landmarks'
+          nullable: true
     PatchedDocumentPatch:
       type: object
       properties:
@@ -4009,6 +4097,16 @@ components:
         owned_collections:
           type: integer
           readOnly: true
+    Place:
+      type: object
+      properties:
+        view:
+          $ref: '#/components/schemas/DecorView'
+        terrain:
+          $ref: '#/components/schemas/Terrain'
+      required:
+      - terrain
+      - view
     PresetEnum:
       enum:
       - blank

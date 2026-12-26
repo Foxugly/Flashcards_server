@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from typing import Any
 
 from django.conf import settings
 from django.db import models
@@ -15,7 +16,7 @@ from django.db.models import Q, Value
 from django.utils import timezone
 
 from apps.cards.models import card_image_path
-from apps.illustrations import field, terrain
+from apps.illustrations import field, photo, terrain
 
 
 def gallery_path(instance: CardImage, filename: str) -> str:
@@ -45,6 +46,8 @@ class Decor(models.Model):
     prompt = models.TextField(blank=True, default="")
     view = models.JSONField(null=True, blank=True)
     base = models.FileField(upload_to=decor_path, blank=True, max_length=200)
+    #: How `base` is measured (`photo.py`); None: nothing can be placed on it.
+    landmarks = models.JSONField(null=True, blank=True)
     current = models.ForeignKey(
         "DecorImage", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
@@ -63,11 +66,16 @@ class Decor(models.Model):
     def __str__(self) -> str:
         return self.name
 
+    def placed(self) -> tuple[dict[str, float] | None, dict[str, Any]]:
+        """Its camera and the terrain in front of it: the collection's, or the bare one
+        of the owner's picture. No camera when that picture is not measured."""
+        if self.base and self.landmarks:
+            return photo.placed(self.landmarks)
+        return None if self.base else self.view, terrain.of(self.collection)
+
     def camera(self) -> field.View | None:
-        """On the collection's terrain; None with the owner's own drawing."""
-        if self.base or self.view is None:
-            return None
-        return field.View.load(self.view, terrain.of(self.collection))
+        view, land = self.placed()
+        return None if view is None else field.View.load(view, land)
 
 
 class DecorImage(models.Model):
@@ -110,7 +118,7 @@ class DecorImage(models.Model):
         return f"{self.state} (decor {self.decor_id})"
 
     def camera(self) -> field.View | None:
-        """On the terrain as it was; None for a version of the owner's own drawing."""
+        """On the terrain as it was; None for a picture that was not measured."""
         if self.view is None:
             return None
         return field.View.load(self.view, self.terrain or terrain.DEFAULT)
@@ -120,12 +128,11 @@ class DecorImage(models.Model):
         decor = self.decor
         if self.text != decor.prompt or self.base_name != (decor.base.name or ""):
             return True
-        if decor.base:
-            return False
-        now = terrain.of(decor.collection)
-        return self.view != decor.view or not terrain.same(
-            self.terrain or terrain.DEFAULT, now
-        )
+        view, land = decor.placed()
+        if self.view != view:
+            return True
+        shown = self.terrain or terrain.DEFAULT
+        return view is not None and not terrain.same(shown, land)
 
 
 class CardImage(models.Model):
