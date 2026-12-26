@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import Q, Value
 from parler.models import TranslatableModel, TranslatedFields
 
 DEFAULT_LANGUAGES = ["fr", "nl", "en"]
@@ -66,6 +66,14 @@ class Collection(TranslatableModel):
     image_guidelines = models.TextField(blank=True, default="")
     #: What no illustration of the collection may show.
     image_avoid = models.TextField(blank=True, default="")
+    #: What the settings below start from (`illustrations.presets`).
+    preset = models.CharField(
+        max_length=40, default="water-polo", db_default="water-polo"
+    )
+    #: The prompt texts this collection changed (`illustrations.texts`).
+    ai_texts = models.JSONField(
+        default=dict, blank=True, db_default=Value({}, models.JSONField())
+    )
     #: What can be placed on a decor (`illustrations.markers`); None: the defaults.
     marker_elements = models.JSONField(null=True, blank=True)
     #: Their outlines (`illustrations.shapes`); None: the defaults.

@@ -25,7 +25,8 @@ from apps.collections_app.models import (
 )
 from apps.collections_app.permissions import is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
-from apps.illustrations import markers, shapes
+from apps.illustrations import markers, presets, shapes
+from apps.illustrations import texts as ai_texts
 
 
 def _require_owner(actor: Any, collection: Collection) -> None:
@@ -123,6 +124,15 @@ def update_collection(
                 )
             if rec.field(c, field, getattr(c, field), value, object_type="collection"):
                 setattr(c, field, value)
+    if "preset" in data:
+        if data["preset"] not in presets.NAMES:
+            raise ServiceError("invalid_preset", "Unknown preset.")
+        rec.field(c, "preset", c.preset, data["preset"], object_type="collection")
+        c.preset = data["preset"]
+    if "ai_texts" in data:
+        changed = ai_texts.merged(c, data["ai_texts"])
+        rec.field(c, "ai_texts", c.ai_texts, changed, object_type="collection")
+        c.ai_texts = changed
     if "marker_shapes" in data:
         drawn = shapes.parse(data["marker_shapes"])
         _check_shapes_in_use(c, drawn, keep_elements="marker_elements" not in data)

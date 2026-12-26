@@ -16,8 +16,9 @@ from apps.cards.models import Flashcard
 from apps.collections_app import services as collection_services
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Collection
-from apps.illustrations import decors, field, markers, prompts, services, shapes
+from apps.illustrations import decors, field, markers, services, shapes
 from apps.illustrations.models import CardImage
+from apps.illustrations.presets import load as load_preset
 from tests.factories import client_for
 from tests.test_decors import RED_CAP, VIEW, claude, decor, drawing  # noqa: F401
 from tests.test_illustrations_services import (  # noqa: F401 - fixtures
@@ -28,6 +29,8 @@ from tests.test_illustrations_services import (  # noqa: F401 - fixtures
     refused,
     run,
 )
+
+WATER_POLO = load_preset("water-polo")["texts"]
 
 
 def marker(ref: str = "A", **kw: Any) -> dict[str, Any]:
@@ -311,7 +314,7 @@ def test_the_markers_replace_the_grey_figures(
     for text in ("- A (dans l'eau) = Gardien, bonnet rouge n° 1", "= Arbitre", SCENE):
         assert text in call["prompt"]
     # They would contradict the markers.
-    assert prompts.SCALE not in call["prompt"]
+    assert WATER_POLO["scale"] not in call["prompt"]
     assert "mets-les au loin" not in call["prompt"]
     asked = json.loads(claude.calls[0]["messages"][0]["content"][2]["text"])
     assert [m["ref"] for m in asked["markers"]] == ["A", "B"]

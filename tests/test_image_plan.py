@@ -16,7 +16,8 @@ from PIL import Image
 from apps.ai import gemini
 from apps.audit.models import ChangeLog
 from apps.collections_app import services as coll_services
-from apps.illustrations import prompts, services
+from apps.illustrations import services
+from apps.illustrations.presets import load as load_preset
 from tests.factories import client_for
 from tests.test_illustrations_services import (  # noqa: F401 - fixtures
     SCENE,
@@ -31,6 +32,8 @@ from tests.test_illustrations_services import (  # noqa: F401 - fixtures
 )
 
 URL = "/api/v1/collections/{}/image-plan/"
+
+WATER_POLO = load_preset("water-polo")["texts"]
 
 
 def png(color: str = "teal") -> bytes:
@@ -76,7 +79,7 @@ def test_generation_sends_the_plan(env, card, fake, run) -> None:
     data, mime = call["plan"]
     assert mime == "image/png"
     assert Image.open(io.BytesIO(data)).size == (40, 30)
-    assert row.prompt.startswith(prompts.PLAN_GENERATION)
+    assert row.prompt.startswith(WATER_POLO["plan_generation"])
     assert "Style BD." in row.prompt
 
 
@@ -88,14 +91,14 @@ def test_retouch_sends_the_image_then_the_plan(env, card, fake, run) -> None:
     call = fake.calls[0]
     assert call["image"][1] == "image/jpeg"
     assert call["plan"][1] == "image/png"
-    assert prompts.PLAN_RETOUCH in row.prompt
+    assert WATER_POLO["plan_retouch"] in row.prompt
 
 
 def test_without_plan_nothing_changes(env, card, fake, run) -> None:
     _, _, mod = env
     row = run(services.start_generation, card, mod)
     assert fake.calls[0]["plan"] is None
-    assert prompts.PLAN_GENERATION not in row.prompt
+    assert WATER_POLO["plan_generation"] not in row.prompt
 
 
 def test_client_posts_text_image_plan_in_that_order(monkeypatch, settings) -> None:

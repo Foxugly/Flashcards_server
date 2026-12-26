@@ -115,3 +115,9 @@ Les formes aussi (`Collection.marker_shapes`, `apps/illustrations/shapes.py`) : 
 (eau ou bord), taille et silhouette en polygones, en hauteurs de la forme (0 = pied, 1 = sommet, sous 0 = sous
 l'eau). Un repère ne garde que la clé de sa forme : redessiner une forme change les prochaines images de toutes
 les cartes, et une forme utilisée ne se supprime pas (`shape_in_use`).
+
+## Modèles de collection
+
+Rien du sujet n'est dans le code : `apps/illustrations/presets/*.json` contient les textes de départ (`water-polo`,
+`blank`). Une collection a un modèle (`Collection.preset`) et ne garde que les textes qu'elle a changés
+(`Collection.ai_texts`, onglet « Consignes »). `tests/golden/water-polo-prompts.json` fige les prompts water-polo.

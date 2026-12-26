@@ -12,7 +12,7 @@ from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.illustrations import markers, shapes
+from apps.illustrations import markers, presets, shapes, texts
 
 LANG_CODES = [code for code, _ in settings.LANGUAGES]
 
@@ -95,6 +95,15 @@ class MarkerElementSerializer(serializers.Serializer[Any]):
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
 
 
+class AiTextSerializer(serializers.Serializer[Any]):
+    """A text of the prompts (`apps.illustrations.texts`)."""
+
+    key = serializers.CharField()
+    text = serializers.CharField(allow_blank=True)
+    #: The collection's own; otherwise the template.
+    changed = serializers.BooleanField()
+
+
 class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     category_id = serializers.IntegerField(required=False, allow_null=True)
     level = serializers.IntegerField(required=False)
@@ -147,6 +156,17 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
     )
     marker_elements = MarkerElementSerializer(many=True, required=False)
     marker_shapes = MarkerShapeSerializer(many=True, required=False)
+    preset = serializers.ChoiceField(choices=presets.NAMES, required=False)
+    #: Only the texts to change; null = back to the template.
+    ai_texts = serializers.DictField(
+        child=serializers.CharField(
+            max_length=texts.TEXT_MAX,
+            allow_blank=True,
+            allow_null=True,
+            trim_whitespace=False,
+        ),
+        required=False,
+    )
     translations = _lang_map(NameTextSerializer())
 
 
@@ -275,6 +295,8 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     image_avoid = serializers.CharField()
     marker_elements = serializers.SerializerMethodField()
     marker_shapes = serializers.SerializerMethodField()
+    preset = serializers.CharField()
+    ai_texts = serializers.SerializerMethodField()
     #: Reference plan sent with every illustration.
     image_plan_url = serializers.SerializerMethodField()
     name = serializers.SerializerMethodField()
@@ -285,6 +307,10 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     @extend_schema_field(MarkerElementSerializer(many=True))
     def get_marker_elements(self, obj: Any) -> list[dict[str, Any]]:
         return markers.elements_of(obj)
+
+    @extend_schema_field(AiTextSerializer(many=True))
+    def get_ai_texts(self, obj: Any) -> list[dict[str, Any]]:
+        return texts.all_of(obj)
 
     @extend_schema_field(MarkerShapeSerializer(many=True))
     def get_marker_shapes(self, obj: Any) -> list[dict[str, Any]]:

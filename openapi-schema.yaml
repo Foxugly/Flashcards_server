@@ -2491,6 +2491,20 @@ components:
       - last_name
       - max_collections
       - owned_collections
+    AiText:
+      type: object
+      description: A text of the prompts (`apps.illustrations.texts`).
+      properties:
+        key:
+          type: string
+        text:
+          type: string
+        changed:
+          type: boolean
+      required:
+      - changed
+      - key
+      - text
     AllowedRolesEnum:
       enum:
       - owner
@@ -3053,6 +3067,13 @@ components:
           items:
             $ref: '#/components/schemas/MarkerShape'
           readOnly: true
+        preset:
+          type: string
+        ai_texts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AiText'
+          readOnly: true
         image_plan_url:
           type: string
           nullable: true
@@ -3076,6 +3097,7 @@ components:
           nullable: true
           readOnly: true
       required:
+      - ai_texts
       - code_digits
       - code_prefix
       - description
@@ -3089,6 +3111,7 @@ components:
       - max_level
       - name
       - pending_transfer
+      - preset
       - role
       - slug
     Confirm:
@@ -3757,6 +3780,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarkerShape'
+        preset:
+          $ref: '#/components/schemas/PresetEnum'
+        ai_texts:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+            maxLength: 6000
         translations:
           type: object
           additionalProperties:
@@ -3856,6 +3887,14 @@ components:
         owned_collections:
           type: integer
           readOnly: true
+    PresetEnum:
+      enum:
+      - blank
+      - water-polo
+      type: string
+      description: |-
+        * `blank` - blank
+        * `water-polo` - water-polo
     RefreshRequest:
       type: object
       properties:

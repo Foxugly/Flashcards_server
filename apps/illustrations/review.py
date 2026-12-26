@@ -56,26 +56,29 @@ FIELD_PROBLEMS = {
     ),
 }
 
-CHECK_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "problems": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "kind": {"type": "string", "enum": list(prompts.PROBLEM_KINDS)},
-                    "severity": {"type": "string", "enum": [ERROR, MINOR]},
-                    "detail": {"type": "string"},
+
+def check_schema(kinds: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "problems": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "kind": {"type": "string", "enum": kinds},
+                        "severity": {"type": "string", "enum": [ERROR, MINOR]},
+                        "detail": {"type": "string"},
+                    },
+                    "required": ["kind", "severity", "detail"],
+                    "additionalProperties": False,
                 },
-                "required": ["kind", "severity", "detail"],
-                "additionalProperties": False,
-            },
-        }
-    },
-    "required": ["problems"],
-    "additionalProperties": False,
-}
+            }
+        },
+        "required": ["problems"],
+        "additionalProperties": False,
+    }
+
 
 #: Wide enough to read a cap number, small enough to be cheap.
 _CLAUDE_WIDTH = 1568
@@ -133,7 +136,7 @@ def examine(row: CardImage, data: bytes, decor: bytes) -> Verdict:
                 _block(data),
                 {"type": "text", "text": json.dumps(request, ensure_ascii=False)},
             ],
-            schema=CHECK_SCHEMA,
+            schema=check_schema(prompts.problem_kinds(collection)),
             max_tokens=8000,
             record=recorder(row.created_by, collection, "check_image"),
             background=True,
