@@ -14,7 +14,7 @@
         "target_z": 0,
         "zoom": 0.6
       },
-      "prompt": "Tout le champ de jeu, vu de haut depuis le côté des bancs. Les deux buts blancs flottent au milieu des petits côtés, à gauche et à droite. Au fond, au centre, la table des officiels : une longue table à nappe bleue avec quatre chaises. Au premier plan, dans les deux coins, un banc en bois par équipe, tourné de 45° vers le centre du champ. Les quatre lignes de flotteurs s’arrêtent net aux coins du champ : aucun flotteur ne continue jusqu’au bord du bassin. Devant chaque banc, la zone de rentrée : un petit rectangle de flotteurs rouges derrière la ligne de but. Plage en carrelage clair, grandes fenêtres au fond.",
+      "prompt": "Tout le champ de jeu, vu de haut depuis le côté des bancs. Les deux buts blancs flottent au milieu des petits côtés, à gauche et à droite. Au fond, au centre, la table des officiels : une longue table à nappe bleue où quatre officiels sont assis, dont un devant un ordinateur portable. Au premier plan, dans les deux coins, un banc en bois par équipe, tourné de 45° vers le centre du champ. Hors du champ, les lignes de flotteurs continuent en blanc jusqu’aux bords du bassin, avec une seconde ligne blanche derrière chaque but. Devant chaque banc, la zone de rentrée : un petit rectangle de flotteurs rouges derrière la ligne de but. Plage en carrelage clair, grandes fenêtres au fond.",
       "image": "decors/vue-generale.jpg"
     },
     {

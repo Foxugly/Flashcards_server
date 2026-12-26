@@ -38,8 +38,36 @@ def test_a_drawing_shows_its_own_lines(ghosts: bool) -> None:
 
 @pytest.mark.parametrize("decor", DECORS, ids=lambda d: d["image"])
 def test_the_versioned_backdrops_have_the_right_field(decor) -> None:
+    """The wide view is the owner's reference: every line, up to the pool's walls. The
+    others were made before the outer lines."""
     with Image.open(FOLDER / decor["image"]) as image:
-        assert field.missing_lines(field.View.parse(decor["view"]), image) == []
+        wrong = field.missing_lines(field.View.parse(decor["view"]), image)
+    old = {"outer line"} if decor["name"] != "Vue générale" else set()
+    assert set(wrong) <= old
+
+
+def test_white_lines_go_on_to_the_walls_of_the_pool() -> None:
+    outer = [ln for ln in field.lines() if ln.name == "outer line"]
+    assert {ln.color for ln in outer} == {field.WHITE}
+    ends = {p for ln in outer for p in (ln.start, ln.end)}
+    west, east = -field.BEHIND, field.LENGTH + field.BEHIND
+    north, south = -field.BESIDE, field.WIDTH + field.BESIDE
+    for y in (0.0, field.WIDTH):  # the touch lines
+        assert {(west, y), (east, y)} <= ends
+    for x in (0.0, -1.0, field.LENGTH, field.LENGTH + 1):  # both goal lines
+        assert {(x, north), (x, south)} <= ends
+
+
+def test_an_outer_line_gone_is_named_and_is_not_another_field() -> None:
+    view = field.View.parse(DECORS[0]["view"])
+    image = drawn(view)
+    cam, pen = field._Camera(view, image.size), ImageDraw.Draw(image)
+    for ln in field.lines():
+        if ln.name == "outer line":
+            ends = [cam.project((*p, 0.03))[:2] for p in (ln.start, ln.end)]
+            pen.line(ends, fill="#35b5d6", width=14)
+    assert "outer line" in field.missing_lines(view, image)
+    assert "framing" not in field.missing_lines(view, image)
 
 
 def test_another_framing_is_seen() -> None:
@@ -70,8 +98,9 @@ def test_lines_added_are_seen() -> None:
     def add(a, b, color: str) -> None:
         pen.line([cam.project((*p, 0.03))[:2] for p in (a, b)], fill=color, width=4)
 
-    add((-1, 20), (-5, 20), "white")
-    assert field.missing_lines(view, image) == ["line past the corner"]
+    add((-1, 20), (-5, 20), field.RED)
+    add((-1, 0), (-5, 0), field.RED)
+    assert "line past the corner" in field.missing_lines(view, image)
     image = drawn(view)
     pen = ImageDraw.Draw(image)
     for a, b in (((0, 2), (-1, 2)), ((-1, 2), (-1, 0)), ((-1, 0), (0, 0))):

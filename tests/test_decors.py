@@ -21,7 +21,7 @@ from apps.ai import gemini
 from apps.ai.models import AIUsage
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
-from apps.illustrations import decors, field, jobs, prompts, services
+from apps.illustrations import decors, field, jobs, prompts, review, services
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from tests.factories import client_for, make_collection, make_member
 from tests.test_illustrations_services import (  # noqa: F401 - fixtures
@@ -345,6 +345,19 @@ def test_without_claude_the_field_alone_is_checked(
     row = run(services.start_generation, card, env[2])
     assert row.review == "doubt"
     assert row.problems[0]["kind"] == "field"
+
+
+def test_a_fault_of_the_backdrop_is_not_held_against_the_scene(
+    env, card, decor, monkeypatch, claude, fake, run
+) -> None:
+    """A backdrop made before the outer lines: the scene cannot show them."""
+    seen = iter([["outer line"], ["outer line", "goal line"]])
+    row = CardImage(card=card, decor_image=decor.current, created_by=env[2])
+    monkeypatch.setattr(field, "missing_lines", lambda view, image: next(seen))
+    verdict = review.examine(row, drawing(), drawing())
+    assert [p["detail"] for p in verdict.problems] == [
+        review.FIELD_PROBLEMS["goal line"]
+    ]
 
 
 def test_an_unchecked_second_try_never_replaces_a_checked_first(

@@ -47,7 +47,13 @@ FIELD_PROBLEMS = {
     "re-entry area (table side)": (
         "Une zone de rentrée est dessinée du côté de la table."
     ),
-    "line past the corner": "Des flotteurs dépassent d'un coin du champ de jeu.",
+    "outer line": (
+        "Hors du champ de jeu, une ligne de flotteurs blancs n'est pas complète "
+        "jusqu'au bord du bassin."
+    ),
+    "line past the corner": (
+        "Hors du champ de jeu, des flotteurs sont rouges au lieu d'être blancs."
+    ),
 }
 
 CHECK_SCHEMA: dict[str, Any] = {
@@ -109,7 +115,9 @@ def examine(row: CardImage, data: bytes, decor: bytes) -> Verdict:
     image is then simply not checked."""
     version = row.decor_image
     assert version is not None  # noqa: S101 - only called for a scene on a backdrop
-    problems = field_problems(version.view, data)
+    # What the backdrop itself lacks is not the scene's fault.
+    known = field_problems(version.view, decor)
+    problems = [p for p in field_problems(version.view, data) if p not in known]
     collection = row.card.collection
     request = {"scene": row.scene, "decor": version.text}
     if row.instruction:
