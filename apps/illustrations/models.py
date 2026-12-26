@@ -121,7 +121,11 @@ class DecorImage(models.Model):
         """On the terrain as it was; None for a picture that was not measured."""
         if self.view is None:
             return None
-        return field.View.load(self.view, self.terrain or terrain.DEFAULT)
+        return field.View.load(self.view, self.land())
+
+    def land(self) -> dict[str, Any]:
+        """The terrain it shows, as terrains are written now."""
+        return terrain.upgraded(self.terrain or terrain.DEFAULT)
 
     def outdated(self) -> bool:
         """The decor or the terrain changed since."""
@@ -131,8 +135,7 @@ class DecorImage(models.Model):
         view, land = decor.placed()
         if self.view != view:
             return True
-        shown = self.terrain or terrain.DEFAULT
-        return view is not None and not terrain.same(shown, land)
+        return view is not None and not terrain.same(self.land(), land)
 
 
 class CardImage(models.Model):

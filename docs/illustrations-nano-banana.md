@@ -126,6 +126,20 @@ Le terrain est aussi une donnée (`terrain` du modèle, `Collection.terrain` une
 dimensions, bassin, zones, lignes et objets, en mètres. Le terrain water-polo est verrouillé : il se déverrouille d'abord,
 seul. Chaque version de décor garde le terrain qu'elle montre (`DecorImage.terrain`).
 
+Rien du terrain n'est propre à un sport : une ligne est une suite de parties droites ou courbes (`bend` = la flèche de
+l'arc en mètres, positive à gauche sur le plan ; un cercle = deux demi-cercles), pleine, en pointillés (`dash`, `gap`) ou
+en flotteurs, de n'importe quelle couleur ; une zone et le bassin ont un contour libre (`corners`, dont les côtés peuvent
+aussi être courbes, `curves.py`). Un objet pose un **modèle** (`models`) fait de pièces simples (`objects.py` : bloc,
+cylindre, cône, boule, barre, anneau, panneau plus ou moins transparent, filet), chacune avec sa place, ses mesures et sa
+couleur : un but, un banc ou une table sont des modèles comme les autres. Une pièce `ghost` n'est dessinée que sur le plan
+(les remplaçants gris assis). Un terrain enregistré avant le 27/12/2026 est lu par `terrain_v1.upgraded`.
+
+Claude aide à les faire (`assist.py`, `POST terrain/assist/`) : à partir d'une phrase ou d'une photo, il propose un objet,
+un marquage ou une forme en mètres, ou change le brouillon qu'on lui renvoie. Sa réponse passe par les mêmes contrôles
+que ce qui est tapé à la main, et **rien n'est enregistré** : la proposition arrive dans le brouillon de l'écran.
+Limite : `THROTTLE_AI_ASSIST` (40 par heure). Consommation : `AIUsage`, sortes `assist_object`, `assist_marking`,
+`assist_shape`.
+
 Chaque forme se pose sur un **niveau** (`Collection.marker_levels`) : nom, hauteur en mètres (vide = le sol du
 terrain, le bord du bassin) et « cache ce qui est dessous ». Niveaux, formes et éléments par défaut viennent du
 modèle (`presets/*.json`) ; une nouvelle collection part d'un modèle (`preset`) ou d'une collection à soi (`copy_from`).

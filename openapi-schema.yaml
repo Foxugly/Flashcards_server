@@ -2241,6 +2241,49 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/terrain/assist/:
+    post:
+      operationId: terrain_assist
+      description: Claude proposes an object, a marking or a shape from words or a
+        photo, or changes the draft. Nothing is saved.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                what:
+                  type: string
+                  enum:
+                  - object
+                  - marking
+                  - shape
+                instruction:
+                  type: string
+                draft:
+                  type: string
+                photo:
+                  type: string
+                  format: binary
+              required:
+              - what
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistOut'
+          description: ''
   /api/v1/collections/{slug}/terrain/preview/:
     post:
       operationId: terrain_preview
@@ -2648,6 +2691,34 @@ components:
         text:
           type: string
           maxLength: 500
+    AssistOut:
+      type: object
+      description: Only what was asked for is not null.
+      properties:
+        model:
+          allOf:
+          - $ref: '#/components/schemas/TerrainModel'
+          nullable: true
+        color:
+          type: string
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/TerrainLine'
+          nullable: true
+        shape:
+          allOf:
+          - $ref: '#/components/schemas/MarkerShape'
+          nullable: true
+        note:
+          type: string
+      required:
+      - color
+      - lines
+      - model
+      - note
+      - shape
     CardCheck:
       type: object
       properties:
@@ -3222,24 +3293,6 @@ components:
       - role
       - slug
       - terrain
-    ColorEnum:
-      enum:
-      - white
-      - red
-      - yellow
-      - green
-      - blue
-      - orange
-      - black
-      type: string
-      description: |-
-        * `white` - white
-        * `red` - red
-        * `yellow` - yellow
-        * `green` - green
-        * `blue` - blue
-        * `orange` - orange
-        * `black` - black
     Confirm:
       type: object
       properties:
@@ -3543,21 +3596,23 @@ components:
       - severity
     KindEnum:
       enum:
-      - goal
-      - bench
-      - table
-      - cone
       - box
-      - post
+      - cylinder
+      - cone
+      - ball
+      - bar
+      - ring
+      - panel
       - net
       type: string
       description: |-
-        * `goal` - goal
-        * `bench` - bench
-        * `table` - table
-        * `cone` - cone
         * `box` - box
-        * `post` - post
+        * `cylinder` - cylinder
+        * `cone` - cone
+        * `ball` - ball
+        * `bar` - bar
+        * `ring` - ring
+        * `panel` - panel
         * `net` - net
     LabelText:
       type: object
@@ -3812,6 +3867,43 @@ components:
           maxLength: 512
       required:
       - mfa_token
+    ModelPart:
+      type: object
+      description: A simple piece of an object (`apps.illustrations.objects`).
+      properties:
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        points:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+              format: double
+        size:
+          type: array
+          items:
+            type: number
+            format: double
+        angle:
+          type: number
+          format: double
+        color:
+          type: string
+          nullable: true
+        top:
+          type: string
+          nullable: true
+        ghost:
+          type: boolean
+      required:
+      - angle
+      - color
+      - ghost
+      - kind
+      - points
+      - size
+      - top
     NameText:
       type: object
       properties:
@@ -4318,6 +4410,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TerrainLine'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/TerrainModel'
         objects:
           type: array
           items:
@@ -4335,10 +4431,25 @@ components:
       - hall
       - lines
       - locked
+      - models
       - objects
       - pool
       - size
       - zones
+    TerrainCorner:
+      type: object
+      properties:
+        at:
+          type: array
+          items:
+            type: number
+            format: double
+        bend:
+          type: number
+          format: double
+      required:
+      - at
+      - bend
     TerrainGround:
       type: object
       properties:
@@ -4384,6 +4495,12 @@ components:
         width:
           type: number
           format: double
+        dash:
+          type: number
+          format: double
+        gap:
+          type: number
+          format: double
         checked:
           type: boolean
         framing:
@@ -4398,19 +4515,42 @@ components:
             $ref: '#/components/schemas/TerrainSegment'
       required:
       - checked
+      - dash
       - forbidden
       - framing
+      - gap
       - name
       - problem
       - segments
       - style
       - surface
       - width
+    TerrainModel:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 80
+        layered:
+          type: boolean
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelPart'
+      required:
+      - key
+      - layered
+      - name
+      - parts
     TerrainObject:
       type: object
       properties:
-        kind:
-          $ref: '#/components/schemas/KindEnum'
+        model:
+          type: string
+          maxLength: 40
         name:
           type: string
           maxLength: 80
@@ -4420,53 +4560,39 @@ components:
         y:
           type: number
           format: double
+        z:
+          type: number
+          format: double
         angle:
           type: number
           format: double
-        width:
+        scale:
           type: number
           format: double
-        depth:
-          type: number
-          format: double
-        height:
-          type: number
-          format: double
-        seats:
-          type: integer
         color:
           type: string
       required:
       - angle
       - color
-      - depth
-      - height
-      - kind
+      - model
       - name
-      - seats
-      - width
+      - scale
       - x
       - y
+      - z
     TerrainPool:
       type: object
       properties:
-        low:
+        corners:
           type: array
           items:
-            type: number
-            format: double
-        high:
-          type: array
-          items:
-            type: number
-            format: double
+            $ref: '#/components/schemas/TerrainCorner'
         depth:
           type: number
           format: double
       required:
+      - corners
       - depth
-      - high
-      - low
     TerrainPreview:
       type: object
       properties:
@@ -4491,34 +4617,31 @@ components:
           items:
             type: number
             format: double
+        bend:
+          type: number
+          format: double
         color:
-          $ref: '#/components/schemas/ColorEnum'
+          type: string
       required:
+      - bend
       - color
       - end
       - start
     TerrainZone:
       type: object
       properties:
-        low:
-          type: array
-          items:
-            type: number
-            format: double
-        high:
-          type: array
-          items:
-            type: number
-            format: double
         name:
           type: string
           maxLength: 80
+        corners:
+          type: array
+          items:
+            $ref: '#/components/schemas/TerrainCorner'
         color:
           type: string
       required:
       - color
-      - high
-      - low
+      - corners
       - name
     TokenRefreshResponse:
       type: object

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from django.http import HttpResponse
@@ -15,9 +16,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
-from apps.api.serializers import TerrainSerializer, _file_url
+from apps.api.serializers import (
+    MarkerShapeSerializer,
+    TerrainLineSerializer,
+    TerrainModelSerializer,
+    TerrainSerializer,
+    _file_url,
+)
 from apps.api.views.base import CollectionView
-from apps.illustrations import decors, jobs, photo, terrain
+from apps.illustrations import assist, decors, jobs, photo, terrain
 from apps.illustrations.models import Decor, DecorImage
 
 
@@ -107,7 +114,7 @@ class DecorOutSerializer(serializers.Serializer[Any]):
     def get_image_terrain(self, obj: Any) -> dict[str, Any] | None:
         if obj.current is None:
             return None
-        shown = obj.current.terrain or terrain.DEFAULT
+        shown = obj.current.land()
         return None if terrain.same(shown, terrain.of(obj.collection)) else shown
 
     def get_outdated(self, obj: Any) -> bool:
@@ -348,3 +355,63 @@ class TerrainPreviewView(_DecorView):
         view = s.validated_data.get("view")
         data = decors.preview(self.collection, view, s.validated_data["terrain"])
         return HttpResponse(data, content_type="image/jpeg")
+
+
+class AssistInSerializer(serializers.Serializer[Any]):
+    what = serializers.ChoiceField(choices=assist.WHATS)
+    instruction = serializers.CharField(
+        max_length=assist.INSTRUCTION_MAX, allow_blank=True, default=""
+    )
+    #: JSON of what to change: an object `{model, color}`, lines, or a shape.
+    draft = serializers.CharField(
+        max_length=assist.DRAFT_MAX, allow_blank=True, default=""
+    )
+    photo = serializers.FileField(required=False)
+
+    def validate_draft(self, value: str) -> Any:
+        try:
+            return json.loads(value) if value else None
+        except (ValueError, RecursionError) as exc:
+            raise serializers.ValidationError("Not JSON.") from exc
+
+
+class AssistOutSerializer(serializers.Serializer[Any]):
+    """Only what was asked for is not null."""
+
+    model = TerrainModelSerializer(allow_null=True)
+    #: The main colour of the object.
+    color = serializers.CharField(allow_null=True)
+    lines = TerrainLineSerializer(many=True, allow_null=True)
+    shape = MarkerShapeSerializer(allow_null=True)
+    #: What Claude had to choose, in French.
+    note = serializers.CharField(allow_blank=True)
+
+
+class AssistView(_DecorView):
+    parser_classes = [MultiPartParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_assist"
+
+    @extend_schema(
+        operation_id="terrain_assist",
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "what": {"type": "string", "enum": list(assist.WHATS)},
+                    "instruction": {"type": "string"},
+                    "draft": {"type": "string"},
+                    "photo": {"type": "string", "format": "binary"},
+                },
+                "required": ["what"],
+            }
+        },
+        responses=AssistOutSerializer,
+        description="Claude proposes an object, a marking or a shape from words or a "
+        "photo, or changes the draft. Nothing is saved.",
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        s = AssistInSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        found = assist.propose(self.collection, request.user, **s.validated_data)
+        return Response(AssistOutSerializer(found).data)

@@ -12,26 +12,29 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from apps.collections_app.errors import ServiceError
-from apps.illustrations import presets
+from apps.illustrations import curves, objects, presets
 from apps.illustrations.shapes import number, text
+from apps.illustrations.terrain_v1 import upgraded
 
 if TYPE_CHECKING:
     from apps.collections_app.models import Collection
 
 Terrain = dict[str, Any]
 
-COLORS = ("white", "red", "yellow", "green", "blue", "orange", "black")
-KINDS = ("goal", "bench", "table", "cone", "box", "post", "net")
 STYLES = ("floats", "paint")
-LINES_MAX, SEGMENTS_MAX, OBJECTS_MAX, ZONES_MAX, FIGURES_MAX = 60, 40, 100, 30, 40
+LINES_MAX, SEGMENTS_MAX, OBJECTS_MAX, ZONES_MAX, FIGURES_MAX = 80, 40, 150, 40, 40
+CORNERS_MAX = 40
+#: Dashes of a terrain, and parts of all its objects: each one is drawn.
+DASHES_MAX, PARTS_MAX = 4000, 2500
 #: All the floats of a terrain, one after the other: each one is drawn.
 FLOATS_MAX = 2000.0
-NAME_MAX, PROBLEM_MAX, SEATS_MAX = 80, 300, 20
+NAME_MAX, PROBLEM_MAX = 80, 300
 #: Any place, before it is compared with the hall.
 PLACE = (-200.0, 200.0)
 WALL_MIN = 2.0
 
 DEFAULT: Terrain = presets.load(presets.DEFAULT)["terrain"]
+LINE_KEYS = set(DEFAULT["lines"][0])
 KEYS = set(DEFAULT)
 
 
@@ -41,7 +44,7 @@ def bad(detail: str) -> ServiceError:
 
 def of(collection: Collection) -> Terrain:
     own = collection.terrain
-    return presets.load(collection.preset)["terrain"] if own is None else own
+    return presets.load(collection.preset)["terrain"] if own is None else upgraded(own)
 
 
 def snapshot(terrain: Terrain) -> Terrain | None:
@@ -92,7 +95,7 @@ def _choice(value: Any, choices: tuple[str, ...], what: str) -> str:
     return str(value)
 
 
-def _color(value: Any) -> str:
+def color_of(value: Any) -> str:
     if not isinstance(value, str) or not re.fullmatch("#[0-9a-f]{6}", value.lower()):
         raise bad("A colour is written #rrggbb.")
     return value.lower()
@@ -123,17 +126,48 @@ def _name(value: Any, what: str) -> str:
     return name
 
 
-def _segment(value: Any) -> dict[str, Any]:
-    s = _object(value, {"start", "end", "color"}, "A part of a line")
-    start, end = _point(s["start"], "The start"), _point(s["end"], "The end")
+def _bend(value: Any, start: list[float], end: list[float], what: str) -> float:
     if math.dist(start, end) < 0.05:
-        raise bad("A part of a line measures 5 cm at least.")
-    color = _choice(s["color"], COLORS, "The colour of a line")
-    return {"start": start, "end": end, "color": color}
+        raise bad(f"{what} measures 5 cm at least.")
+    bend = _n(value, "The bend", *PLACE)
+    if abs(bend) > 10 * math.dist(start, end):
+        raise bad("The bend is too strong.")
+    return 0 if abs(bend) < 0.005 else bend
+
+
+def _segment(value: Any) -> dict[str, Any]:
+    s = _object(value, {"start", "end", "bend", "color"}, "A part of a line")
+    start, end = _point(s["start"], "The start"), _point(s["end"], "The end")
+    bend = _bend(s["bend"], start, end, "A part of a line")
+    return {"start": start, "end": end, "bend": bend, "color": color_of(s["color"])}
+
+
+def _corners(value: Any, what: str) -> list[dict[str, Any]]:
+    """The corners of a closed shape; `bend`: of the side that follows."""
+    corners = [
+        _object(c, {"at", "bend"}, f"A corner of {what}")
+        for c in _list(value, CORNERS_MAX, f"The corners of {what}")
+    ]
+    if len(corners) < 2:
+        raise bad(f"{what} has 2 corners at least.")
+    places = [_point(c["at"], f"A corner of {what}") for c in corners]
+    sides = zip(corners, places, places[1:] + places[:1], strict=True)
+    out = [
+        {"at": a, "bend": _bend(c["bend"], a, b, f"A side of {what}")}
+        for c, a, b in sides
+    ]
+    if _area(curves.outline(out)) < 0.0025:
+        raise bad(f"{what} has no surface.")
+    return out
+
+
+def _area(points: list[curves.Place]) -> float:
+    around = zip(points, points[1:] + points[:1], strict=True)
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in around)) / 2
 
 
 def _line(value: Any) -> dict[str, Any]:
-    v = _object(value, set(DEFAULT["lines"][0]), "A line")
+    v = _object(value, LINE_KEYS, "A line")
     parts = _list(v["segments"], SEGMENTS_MAX, "The parts of a line")
     if not parts:
         raise bad("A line has a part at least.")
@@ -142,43 +176,48 @@ def _line(value: Any) -> dict[str, Any]:
         "problem": text(v["problem"], PROBLEM_MAX, "The message", bad).strip(),
         "style": _choice(v["style"], STYLES, "The style of a line"),
         "width": _n(v["width"], "The width of a line", 0.02, 1),
+        "dash": _n(v["dash"], "The dashes", 0, 50),
+        "gap": _n(v["gap"], "The gaps", 0, 50),
         **{k: _flag(v[k], k) for k in ("checked", "framing", "surface", "forbidden")},
         "segments": [_segment(s) for s in parts],
     }
 
 
-def _item(value: Any) -> dict[str, Any]:
-    v = _object(value, set(DEFAULT["objects"][0]), "An object")
-    seats = _n(v["seats"], "The number of seats", 0, SEATS_MAX)
-    if not isinstance(seats, int):
-        raise bad("The number of seats is a whole number.")
+def _item(value: Any, models: set[str]) -> dict[str, Any]:
+    keys = {"model", "name", "x", "y", "z", "angle", "scale", "color"}
+    v = _object(value, keys, "An object")
+    name = _name(v["name"], "The name of an object")
+    if not isinstance(v["model"], str) or v["model"] not in models:
+        raise bad(f"{name}: its model does not exist.")
     return {
-        "kind": _choice(v["kind"], KINDS, "The kind of an object"),
-        "name": _name(v["name"], "The name of an object"),
+        "model": v["model"],
+        "name": name,
         "x": _n(v["x"], "x", *PLACE),
         "y": _n(v["y"], "y", *PLACE),
+        "z": _n(v["z"], "The height of an object", -10, 50),
         "angle": _n(v["angle"], "The angle", -360, 360) % 360,
-        **{k: _n(v[k], k, 0.05, 50) for k in ("width", "depth", "height")},
-        "seats": seats,
-        "color": _color(v["color"]),
+        "scale": _n(v["scale"], "The scale", 0.05, 20),
+        "color": color_of(v["color"]),
     }
+
+
+def model_of(value: Any) -> dict[str, Any]:
+    return objects.parse_model(value, bad, color_of)
 
 
 def _zone(value: Any) -> dict[str, Any]:
-    v = _object(value, {"name", "low", "high", "color"}, "A zone")
-    return {
-        "name": _name(v["name"], "The name of a zone"),
-        **_rectangle(v, "A zone", 0.05),
-        "color": _color(v["color"]),
-    }
+    v = _object(value, {"name", "corners", "color"}, "A zone")
+    name = _name(v["name"], "The name of a zone")
+    corners = _corners(v["corners"], name)
+    return {"name": name, "corners": corners, "color": color_of(v["color"])}
 
 
 def _pool(value: Any) -> dict[str, Any] | None:
     if value is None:
         return None
-    v = _object(value, {"low", "high", "depth"}, "The pool")
-    depth = _n(v["depth"], "The depth", 0.3, 10)
-    return {**_rectangle(v, "The pool", 1), "depth": depth}
+    v = _object(value, {"corners", "depth"}, "The pool")
+    depth = _n(v["depth"], "The depth", 0.1, 20)
+    return {"corners": _corners(v["corners"], "The pool"), "depth": depth}
 
 
 def parse(value: Any) -> Terrain:
@@ -188,6 +227,10 @@ def parse(value: Any) -> Terrain:
     size = v["size"]
     if not isinstance(size, list) or len(size) != 2:
         raise bad("The size is [length, width].")
+    models = [model_of(m) for m in _list(v["models"], objects.MODELS_MAX, "Models")]
+    sizes = {m["key"]: len(m["parts"]) for m in models}
+    if len(sizes) < len(models):
+        raise bad("Two models have the same key.")
     out = {
         "locked": _flag(v["locked"], "locked"),
         "size": [_n(n, "The size", 1, 150) for n in size],
@@ -197,12 +240,15 @@ def parse(value: Any) -> Terrain:
         },
         "ground": {
             "z": _n(ground["z"], "The height of the ground", 0, 5),
-            "color": _color(ground["color"]),
+            "color": color_of(ground["color"]),
         },
         "pool": _pool(v["pool"]),
         "zones": [_zone(z) for z in _list(v["zones"], ZONES_MAX, "Zones")],
         "lines": [_line(ln) for ln in _list(v["lines"], LINES_MAX, "Lines")],
-        "objects": [_item(o) for o in _list(v["objects"], OBJECTS_MAX, "Objects")],
+        "models": models,
+        "objects": [
+            _item(o, set(sizes)) for o in _list(v["objects"], OBJECTS_MAX, "Objects")
+        ],
         "figures": [
             _point(p, "A figure") for p in _list(v["figures"], FIGURES_MAX, "Figures")
         ],
@@ -210,14 +256,22 @@ def parse(value: Any) -> Terrain:
     if out["pool"] is None and out["ground"]["z"]:
         raise bad("Without a pool, the ground is at 0.")
     _inside(out)
-    floats = sum(
-        math.dist(s["start"], s["end"])
-        for ln in out["lines"]
-        if ln["style"] == "floats" and not ln["forbidden"]
-        for s in ln["segments"]
-    )
+    floats = dashes = 0.0
+    for ln in out["lines"]:
+        if ln["gap"] and ln["dash"] < 0.02:
+            raise bad(f"{ln['name']}: its dashes measure 2 cm at least.")
+        parts = ln["segments"]
+        long = sum(curves.length(s["start"], s["end"], s["bend"]) for s in parts)
+        if ln["style"] == "floats" and not ln["forbidden"]:
+            floats += long
+        if ln["gap"]:
+            dashes += long / (ln["dash"] + ln["gap"])
     if floats > FLOATS_MAX:
         raise bad(f"{FLOATS_MAX:g} m of floats at most.")
+    if dashes > DASHES_MAX:
+        raise bad(f"{DASHES_MAX} dashes at most.")
+    if sum(sizes[o["model"]] for o in out["objects"]) > PARTS_MAX:
+        raise bad(f"{PARTS_MAX} parts of objects at most.")
     return out
 
 
@@ -225,17 +279,19 @@ def _inside(t: Terrain) -> None:
     low, high = t["hall"]["low"], t["hall"]["high"]
     named = [("The field", [0, 0]), ("The field", t["size"])]
     if t["pool"]:
-        named += [("The pool", t["pool"][k]) for k in ("low", "high")]
-    named += [(z["name"], z[k]) for z in t["zones"] for k in ("low", "high")]
+        named += [("The pool", p) for p in curves.outline(t["pool"]["corners"])]
+    named += [(z["name"], p) for z in t["zones"] for p in curves.outline(z["corners"])]
     named += [
-        (ln["name"], s[k])
+        (ln["name"], curves.at(s["start"], s["end"], s["bend"], k / 4))
         for ln in t["lines"]
         for s in ln["segments"]
-        for k in ("start", "end")
+        for k in range(5)
     ]
     named += [(o["name"], [o["x"], o["y"]]) for o in t["objects"]]
     for name, (x, y) in named:
-        if not (low[0] <= x <= high[0] and low[1] <= y <= high[1]):
+        # A hair of tolerance: a curve is computed.
+        inside = low[0] - 1e-6 <= x <= high[0] + 1e-6
+        if not (inside and low[1] - 1e-6 <= y <= high[1] + 1e-6):
             raise bad(f"{name} is outside the hall.")
 
 
@@ -247,7 +303,7 @@ def ground_at(t: Terrain, x: float, y: float) -> float:
     p = t["pool"]
     if p is None:
         return 0.0
-    wet = p["low"][0] <= x <= p["high"][0] and p["low"][1] <= y <= p["high"][1]
+    wet = curves.inside(curves.outline(p["corners"]), x, y)
     return 0.0 if wet else float(t["ground"]["z"])
 
 

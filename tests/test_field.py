@@ -51,7 +51,7 @@ def test_white_lines_go_on_to_the_walls_of_the_pool() -> None:
     outer = [ln for ln in field.lines() if ln.name.startswith("Lignes ext")]
     assert {ln.color for ln in outer} == {field.WHITE}
     ends = {p for ln in outer for p in (ln.start, ln.end)}
-    (west, north), (east, south) = DEFAULT["pool"]["low"], DEFAULT["pool"]["high"]
+    (west, north), _, (east, south), _ = (c["at"] for c in DEFAULT["pool"]["corners"])
     for y in (0, 20):  # the touch lines
         assert {(west, y), (east, y)} <= ends
     for x in (0, -1, 25, 26):  # both goal lines
@@ -113,10 +113,11 @@ def test_lines_added_are_seen() -> None:
 
 def test_benches_are_turned_to_the_centre_behind_the_goal_lines() -> None:
     """45 degrees from the touch line, and never in front of the goal line."""
-    left, right = (o for o in DEFAULT["objects"] if o["kind"] == "bench")
-    reach = left["width"] / 2 * 0.7071
+    left, right = (o for o in DEFAULT["objects"] if o["model"] == "bench")
+    plank = next(m for m in DEFAULT["models"] if m["key"] == "bench")["parts"][4]
+    reach = plank["size"][0] / 2 * 0.7071
     assert 0 < -left["x"] - reach < 1
-    assert left["y"] - reach > DEFAULT["pool"]["high"][1]
+    assert left["y"] - reach > DEFAULT["pool"]["corners"][2]["at"][1]
     assert (left["angle"], right["angle"]) == (315, 225)
     assert right["x"] - 25 == -left["x"] and right["y"] == left["y"]
 

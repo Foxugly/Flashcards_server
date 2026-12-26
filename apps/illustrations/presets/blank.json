@@ -28,7 +28,8 @@
     "zones": [],
     "lines": [],
     "objects": [],
-    "figures": []
+    "figures": [],
+    "models": []
   },
   "levels": [
     {"key": "ground", "name": "Au sol", "z": 0, "hides": true}

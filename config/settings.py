@@ -287,6 +287,7 @@ REST_FRAMEWORK = {
         "ai_convert": _env("THROTTLE_AI_CONVERT", "10/hour"),
         "ai_check": _env("THROTTLE_AI_CHECK", "30/hour"),
         "ai_image": _env("THROTTLE_AI_IMAGE", "30/hour"),
+        "ai_assist": _env("THROTTLE_AI_ASSIST", "40/hour"),
     },
     # nginx is the single reverse proxy: trust only the last X-Forwarded-For
     # entry, never what the client put there itself.

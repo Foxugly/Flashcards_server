@@ -12,7 +12,7 @@ from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.illustrations import markers, presets, shapes, terrain, texts
+from apps.illustrations import markers, objects, presets, shapes, terrain, texts
 
 LANG_CODES = [code for code, _ in settings.LANGUAGES]
 
@@ -120,12 +120,20 @@ class TerrainHallSerializer(_BoxSerializer):
     height = serializers.FloatField()
 
 
-class TerrainPoolSerializer(_BoxSerializer):
+class TerrainCornerSerializer(serializers.Serializer[Any]):
+    at = _place()
+    #: How far the middle of the side after it leaves the straight line.
+    bend = serializers.FloatField()
+
+
+class TerrainPoolSerializer(serializers.Serializer[Any]):
+    corners = TerrainCornerSerializer(many=True)
     depth = serializers.FloatField()
 
 
-class TerrainZoneSerializer(_BoxSerializer):
+class TerrainZoneSerializer(serializers.Serializer[Any]):
     name = serializers.CharField(max_length=terrain.NAME_MAX)
+    corners = TerrainCornerSerializer(many=True)
     color = serializers.CharField()
 
 
@@ -137,7 +145,9 @@ class TerrainGroundSerializer(serializers.Serializer[Any]):
 class TerrainSegmentSerializer(serializers.Serializer[Any]):
     start = _place()
     end = _place()
-    color = serializers.ChoiceField(choices=terrain.COLORS)
+    #: 0 = straight; positive: to the left from start to end (`curves`).
+    bend = serializers.FloatField()
+    color = serializers.CharField()
 
 
 class TerrainLineSerializer(serializers.Serializer[Any]):
@@ -146,6 +156,9 @@ class TerrainLineSerializer(serializers.Serializer[Any]):
     problem = serializers.CharField(max_length=terrain.PROBLEM_MAX, allow_blank=True)
     style = serializers.ChoiceField(choices=terrain.STYLES)
     width = serializers.FloatField()
+    #: Metres drawn, then left empty; no gap: a solid line.
+    dash = serializers.FloatField()
+    gap = serializers.FloatField()
     #: Looked for in the generated images.
     checked = serializers.BooleanField()
     #: Counts to tell whether the framing is right.
@@ -157,17 +170,42 @@ class TerrainLineSerializer(serializers.Serializer[Any]):
     segments = TerrainSegmentSerializer(many=True)
 
 
+class ModelPartSerializer(serializers.Serializer[Any]):
+    """A simple piece of an object (`apps.illustrations.objects`)."""
+
+    kind = serializers.ChoiceField(choices=objects.KINDS)
+    #: [along, ahead, up] in metres, from the middle of the foot of the object.
+    points = serializers.ListField(child=_place())
+    #: What it measures depends on the kind (`objects.PARTS`).
+    size = serializers.ListField(child=serializers.FloatField())
+    angle = serializers.FloatField()
+    #: None: the colour of the object.
+    color = serializers.CharField(allow_null=True)
+    #: The colour of its top; None: a lighter one.
+    top = serializers.CharField(allow_null=True)
+    #: A grey figure: only on the plan, never on the final decor.
+    ghost = serializers.BooleanField()
+
+
+class TerrainModelSerializer(serializers.Serializer[Any]):
+    key = serializers.CharField(max_length=40)
+    name = serializers.CharField(max_length=objects.NAME_MAX)
+    #: Its parts are painted in their order, not from the farthest.
+    layered = serializers.BooleanField()
+    parts = ModelPartSerializer(many=True)
+
+
 class TerrainObjectSerializer(serializers.Serializer[Any]):
-    kind = serializers.ChoiceField(choices=terrain.KINDS)
+    #: The `key` of a model of the terrain.
+    model = serializers.CharField(max_length=40)
     name = serializers.CharField(max_length=terrain.NAME_MAX)
     x = serializers.FloatField()
     y = serializers.FloatField()
+    #: Above what it stands on.
+    z = serializers.FloatField()
     #: Where it looks, in degrees: 0 = along x, 90 = along y.
     angle = serializers.FloatField()
-    width = serializers.FloatField()
-    depth = serializers.FloatField()
-    height = serializers.FloatField()
-    seats = serializers.IntegerField()
+    scale = serializers.FloatField()
     color = serializers.CharField()
 
 
@@ -181,6 +219,7 @@ class TerrainSerializer(serializers.Serializer[Any]):
     pool = TerrainPoolSerializer(allow_null=True)
     zones = TerrainZoneSerializer(many=True)
     lines = TerrainLineSerializer(many=True)
+    models = TerrainModelSerializer(many=True)
     objects = TerrainObjectSerializer(many=True)
     #: Where the grey figures of the scale stand; empty: spread over the field.
     figures = serializers.ListField(child=_place())
