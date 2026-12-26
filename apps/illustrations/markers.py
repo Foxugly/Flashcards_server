@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import string
+from collections.abc import Callable
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
@@ -18,6 +19,8 @@ from apps.collections_app.errors import ServiceError
 from apps.illustrations import field
 
 Marker = dict[str, Any]
+Element = dict[str, Any]
+Bad = Callable[[str], ServiceError]
 
 #: kind -> what the prompt calls it.
 KINDS = {
@@ -34,6 +37,24 @@ LIMITS = {
     "y": field.VIEW_LIMITS["y"],
     "z": (-field.DEPTH, 3.0),
 }
+#: Metres from the foot (or the water) to the top, unless the marker says otherwise.
+SIZES = {"water": 0.38, "standing": 1.8, "seated": 1.33, "object": 0.22}
+SIZE_LIMITS = (0.05, 3.0)
+NAME_MAX, ELEMENTS_MAX = 60, 40
+#: What a collection offers until its owner changes the list.
+DEFAULT_ELEMENTS: list[Element] = [
+    {"name": name, "kind": kind, "size": SIZES[kind], "text": text}
+    for name, kind, text in (
+        ("Joueur blanc", "water", "joueur, bonnet blanc"),
+        ("Joueur bleu", "water", "joueur, bonnet bleu"),
+        ("Gardien blanc", "water", "gardien de l'équipe blanche, bonnet rouge n° 1"),
+        ("Gardien bleu", "water", "gardien de l'équipe bleue, bonnet rouge n° 1"),
+        ("Ballon", "object", "le ballon jaune"),
+        ("Arbitre", "standing", "arbitre tout en blanc"),
+        ("Coach", "standing", "coach, debout au bord du bassin"),
+        ("Remplaçant", "seated", "remplaçant assis sur le banc"),
+    )
+]
 PINK, INK = "#ff2fd0", "#400030"
 
 
@@ -41,31 +62,72 @@ def _bad(detail: str) -> ServiceError:
     return ServiceError("invalid_markers", detail)
 
 
+def _text(value: Any, limit: int, what: str, bad: Bad) -> str:
+    if not isinstance(value, str) or len(value) > limit:
+        raise bad(f"{what} has {limit} characters at most.")
+    return value
+
+
+def _kind(value: Any, bad: Bad) -> str:
+    if not isinstance(value, str) or value not in KINDS:
+        raise bad(f"A kind is one of: {', '.join(KINDS)}.")
+    return value
+
+
+def _number(value: Any, name: str, limits: tuple[float, float], bad: Bad) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise bad(f"{name} is a number.")
+    low, high = limits
+    if not low <= value <= high:  # also refuses NaN
+        raise bad(f"{name} goes from {low:g} to {high:g}.")
+    return float(value)
+
+
 def parse(value: Any) -> list[Marker]:
     if not isinstance(value, list):
         raise _bad("Markers are a list.")
     out: list[Marker] = []
+    keys = {"ref", "kind", "text", *LIMITS}
     for item in value:
-        if not isinstance(item, dict) or set(item) != {"ref", "kind", "text", *LIMITS}:
-            raise _bad("A marker has exactly: ref, kind, x, y, z, text.")
-        ref, kind, text = item["ref"], item["kind"], item["text"]
+        if not isinstance(item, dict) or set(item) - {"size"} != keys:
+            raise _bad("A marker has exactly: ref, kind, x, y, z, size, text.")
+        ref = item["ref"]
         if not isinstance(ref, str) or ref not in tuple(string.ascii_uppercase):
             raise _bad("A marker's ref is a letter from A to Z.")
         if any(m["ref"] == ref for m in out):
             raise _bad(f"Two markers {ref}.")
-        if not isinstance(kind, str) or kind not in KINDS:
-            raise _bad(f"A marker's kind is one of: {', '.join(KINDS)}.")
-        if not isinstance(text, str) or len(text) > TEXT_MAX:
-            raise _bad(f"A marker's text has {TEXT_MAX} characters at most.")
-        place = {}
-        for name, (low, high) in LIMITS.items():
-            n = item[name]
-            if isinstance(n, bool) or not isinstance(n, int | float):
-                raise _bad(f"{name} is a number.")
-            if not low <= n <= high:  # also refuses NaN
-                raise _bad(f"{name} goes from {low:g} to {high:g}.")
-            place[name] = float(n)
-        out.append({"ref": ref, "kind": kind, **place, "text": text})
+        kind = _kind(item["kind"], _bad)
+        place = {n: _number(item[n], n, limit, _bad) for n, limit in LIMITS.items()}
+        size = _number(item.get("size", SIZES[kind]), "size", SIZE_LIMITS, _bad)
+        text = _text(item["text"], TEXT_MAX, "A marker's text", _bad)
+        out.append({"ref": ref, "kind": kind, **place, "size": size, "text": text})
+    return out
+
+
+def parse_elements(value: Any) -> list[Element]:
+    """What the owner offers to place: a name, a kind, a size and a ready-made text.
+    A marker copies them: changing an element does not change the cards."""
+
+    def bad(detail: str) -> ServiceError:
+        return ServiceError("invalid_marker_elements", detail)
+
+    if not isinstance(value, list) or len(value) > ELEMENTS_MAX:
+        raise bad(f"Elements are a list of {ELEMENTS_MAX} at most.")
+    out: list[Element] = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) != {"name", "kind", "size", "text"}:
+            raise bad("An element has exactly: name, kind, size, text.")
+        name = _text(item["name"], NAME_MAX, "An element's name", bad).strip()
+        if not name:
+            raise bad("An element has a name.")
+        out.append(
+            {
+                "name": name,
+                "kind": _kind(item["kind"], bad),
+                "size": _number(item["size"], "size", SIZE_LIMITS, bad),
+                "text": _text(item["text"], TEXT_MAX, "An element's text", bad),
+            }
+        )
     return out
 
 
@@ -117,7 +179,9 @@ def described(
 
 def _figure(d: ImageDraw.ImageDraw, m: Marker, p: field.Point, split: bool) -> float:
     """Draw it; the height of its top, where the letter goes."""
-    x, y, s = p
+    x, y, metre = p
+    # The figure as a whole, at the marker's size; its shapes are in usual metres.
+    s = metre * m.get("size", SIZES[m["kind"]]) / SIZES[m["kind"]]
     pen: dict[str, Any] = {"fill": PINK, "outline": INK, "width": max(2, int(s * 0.03))}
 
     def bar(half: float, low: float, high: float) -> None:
@@ -140,6 +204,8 @@ def _figure(d: ImageDraw.ImageDraw, m: Marker, p: field.Point, split: bool) -> f
     if split:  # the whole body, under the water too
         bar(0.12, -1.5, -0.7)
         bar(0.21, -0.75, 0)
+    elif m["z"] > 0:  # out of the water: the body down to the surface
+        d.rectangle([x - 0.21 * s, y, x + 0.21 * s, y + m["z"] * metre], **pen)
     shoulders = [(-0.26, 0.0), (-0.21, 0.14), (0.21, 0.14), (0.26, 0.0)]
     d.polygon([(x + a * s, y - b * s) for a, b in shoulders], **pen)
     return head(0.1, 0.38)

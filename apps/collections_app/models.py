@@ -66,6 +66,8 @@ class Collection(TranslatableModel):
     image_guidelines = models.TextField(blank=True, default="")
     #: What no illustration of the collection may show.
     image_avoid = models.TextField(blank=True, default="")
+    #: What can be placed on a decor (`illustrations.markers`); None: the defaults.
+    marker_elements = models.JSONField(null=True, blank=True)
     #: Reference plan (JPEG, PNG or WebP) sent to Gemini with every illustration.
     image_plan = models.FileField(upload_to=image_plan_path, blank=True, max_length=200)
     created_at = models.DateTimeField(auto_now_add=True)

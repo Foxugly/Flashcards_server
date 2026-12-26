@@ -61,6 +61,17 @@ class MarkerSerializer(serializers.Serializer[Any]):
     x = serializers.FloatField()
     y = serializers.FloatField()
     z = serializers.FloatField()
+    #: Metres from its foot to its top; the usual one for its kind when absent.
+    size = serializers.FloatField(required=False)
+    text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
+
+
+class MarkerElementSerializer(serializers.Serializer[Any]):
+    """Something the collection offers to place on a decor."""
+
+    name = serializers.CharField(max_length=markers.NAME_MAX)
+    kind = serializers.ChoiceField(choices=list(markers.KINDS))
+    size = serializers.FloatField()
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
 
 
@@ -114,6 +125,7 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
     image_avoid = serializers.CharField(
         required=False, allow_blank=True, max_length=2000, trim_whitespace=False
     )
+    marker_elements = MarkerElementSerializer(many=True, required=False)
     translations = _lang_map(NameTextSerializer())
 
 
@@ -240,12 +252,18 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     last_number = serializers.IntegerField()
     image_guidelines = serializers.CharField()
     image_avoid = serializers.CharField()
+    marker_elements = serializers.SerializerMethodField()
     #: Reference plan sent with every illustration.
     image_plan_url = serializers.SerializerMethodField()
     name = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
     pending_transfer = serializers.SerializerMethodField()
+
+    @extend_schema_field(MarkerElementSerializer(many=True))
+    def get_marker_elements(self, obj: Any) -> list[dict[str, Any]]:
+        own = obj.marker_elements
+        return markers.DEFAULT_ELEMENTS if own is None else own
 
     def get_image_plan_url(self, obj: Any) -> str | None:
         return _file_url(self.context.get("request"), obj.image_plan)

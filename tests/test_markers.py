@@ -13,6 +13,7 @@ from PIL import Image
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
 from apps.cards.models import Flashcard
+from apps.collections_app import services as collection_services
 from apps.collections_app.errors import ServiceError
 from apps.illustrations import decors, field, markers, prompts, services
 from apps.illustrations.models import CardImage
@@ -58,6 +59,8 @@ def is_pink(pixel: tuple[int, ...]) -> bool:
         [marker(text="a" * 301)],
         [marker(text=None)],
         [marker(more=1)],
+        [marker(size=0)],
+        [marker(size="1")],
     ],
 )
 def test_a_wrong_marker_is_refused(bad: Any) -> None:
@@ -68,7 +71,7 @@ def test_a_wrong_marker_is_refused(bad: Any) -> None:
 
 def test_a_card_keeps_its_markers_and_logs_them(env, card) -> None:
     mod = env[2]
-    placed = [marker(), marker("C", kind="object", text="")]
+    placed = [marker(size=0.38), marker("C", kind="object", text="", size=2.0)]
     card_services.update_card(card, mod, data={"markers": placed})
     card.refresh_from_db()
     assert card.markers == placed
@@ -104,6 +107,61 @@ def test_a_marker_is_larger_when_nearer() -> None:
     assert near > markers.place(view, field.SIZE, marker(x=12, y=8))[2] * 1.5
 
 
+def pink(m: dict[str, Any]) -> int:
+    image = markers.draw(field.View.parse(VIEW), Image.new("RGB", field.SIZE), [m])
+    return sum(is_pink(p) for p in image.resize((688, 384)).get_flattened_data())
+
+
+def test_a_size_enlarges_the_figure_and_a_jump_shows_the_body() -> None:
+    assert pink(marker(kind="object", size=0.9)) > 4 * pink(marker(kind="object"))
+    assert pink(marker(z=0.8)) > 1.5 * pink(marker())
+
+
+# --- the elements of the collection ------------------------------------------------
+
+
+def element(**kw: Any) -> dict[str, Any]:
+    return {"name": "Banc", "kind": "object", "size": 0.5, "text": "un banc", **kw}
+
+
+def test_the_owner_chooses_what_can_be_placed(env) -> None:
+    c, owner, mod = env
+    url = f"/api/v1/collections/{c.slug}/"
+    api = client_for(owner)
+    assert api.get(url).json()["marker_elements"] == markers.DEFAULT_ELEMENTS
+    body = {"marker_elements": [element()]}
+    assert client_for(mod).patch(url, body, format="json").status_code == 403
+    assert api.patch(url, body, format="json").json()["marker_elements"] == [element()]
+    log = ChangeLog.objects.latest("pk")
+    assert (log.field, log.after) == ("marker_elements", [element()])
+    empty = api.patch(url, {"marker_elements": []}, format="json")
+    assert empty.json()["marker_elements"] == []  # not the defaults again
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "x",
+        [element(name=" ")],
+        [element(name="a" * 61)],
+        [element(kind="fish")],
+        [element(size=9)],
+        [element(text="a" * 301)],
+        [{"name": "A"}],
+        [element()] * 41,
+    ],
+)
+def test_a_wrong_element_is_refused(env, bad: Any) -> None:
+    c, owner, _ = env
+    data = {"marker_elements": bad}
+    code, _ = refused(collection_services.update_collection, c, owner, data=data)
+    assert code == "invalid_marker_elements"
+
+
+def test_the_default_elements_are_valid() -> None:
+    assert markers.parse_elements(markers.DEFAULT_ELEMENTS) == markers.DEFAULT_ELEMENTS
+
+
 def test_what_cannot_be_drawn_is_named() -> None:
     view = field.View.parse(VIEW)
     placed = [marker("A"), marker("B", text=" "), marker("C", x=-12, y=33)]
@@ -122,7 +180,8 @@ def test_the_markers_replace_the_grey_figures(
     env, card, decor, fake, claude, run
 ) -> None:
     fake.data = drawing()
-    a, b = marker(), marker("B", kind="standing", text="Arbitre")
+    a = marker(size=0.38)
+    b = marker("B", kind="standing", text="Arbitre", size=1.8)
     place(card, env[2], a, b)
     row = run(services.start_generation, card, env[2])
     assert (row.state, row.markers) == ("ready", [a, b])
@@ -211,7 +270,7 @@ def test_routes(env, card, decor) -> None:
     url = f"/api/v1/collections/{c.slug}/cards/{card.code}/"
     assert api.get(url).json()["markers"] == []
     out = api.patch(url, {"markers": [marker()]}, format="json")
-    assert out.json()["markers"] == [marker()]
+    assert out.json()["markers"] == [marker(size=0.38)]
     bad = api.patch(url, {"markers": [marker(x=99)]}, format="json")
     assert (bad.status_code, bad.json()["code"]) == (400, "invalid_markers")
     # The camera of the picture on which they are placed, not the one being edited.

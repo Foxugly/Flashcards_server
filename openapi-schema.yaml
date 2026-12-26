@@ -3043,6 +3043,11 @@ components:
           type: string
         image_avoid:
           type: string
+        marker_elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkerElement'
+          readOnly: true
         image_plan_url:
           type: string
           nullable: true
@@ -3074,6 +3079,7 @@ components:
       - image_plan_url
       - languages
       - last_number
+      - marker_elements
       - max_level
       - name
       - pending_transfer
@@ -3450,6 +3456,9 @@ components:
         z:
           type: number
           format: double
+        size:
+          type: number
+          format: double
         text:
           type: string
           maxLength: 300
@@ -3460,6 +3469,26 @@ components:
       - x
       - y
       - z
+    MarkerElement:
+      type: object
+      description: Something the collection offers to place on a decor.
+      properties:
+        name:
+          type: string
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        size:
+          type: number
+          format: double
+        text:
+          type: string
+          maxLength: 300
+      required:
+      - kind
+      - name
+      - size
+      - text
     MeResponse:
       type: object
       properties:
@@ -3694,6 +3723,10 @@ components:
         image_avoid:
           type: string
           maxLength: 2000
+        marker_elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkerElement'
         translations:
           type: object
           additionalProperties:
