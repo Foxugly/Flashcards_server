@@ -1,4 +1,4 @@
-"""A card's illustrations: gallery, generation, retouch, choice, scene rewriting."""
+"""A card's illustrations: gallery, generation, retouch, choice, deletion, scene."""
 
 from __future__ import annotations
 
@@ -162,6 +162,19 @@ class CardImageUseView(_ImagesView):
     def post(self, request: Request, slug: str, code: str, image_id: int) -> Response:
         image = self.image(code, image_id)
         card = card_services.use_image(image.card, request.user, image)
+        return Response(_detail(request, card.pk))
+
+
+class CardImageItemView(_ImagesView):
+    @extend_schema(
+        operation_id="cards_images_delete",
+        responses=CardDetailSerializer,
+        description="Deletes this image and its file for good. A card that shows it "
+        "is left without an image.",
+    )
+    def delete(self, request: Request, slug: str, code: str, image_id: int) -> Response:
+        image = self.image(code, image_id)
+        card = card_services.delete_gallery_image(image.card, request.user, image)
         return Response(_detail(request, card.pk))
 
 

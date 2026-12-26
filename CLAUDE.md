@@ -27,6 +27,7 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
 - `apps/ai`: Claude client (`call_json`, streamed `call_text`, `AIUsage` with cache tokens),
   card translation.
 - `apps/illustrations`: `CardImage`, the gallery of a card (deck, upload, generated, retouched).
+  `cards.services.delete_gallery_image` is the only thing that deletes a card image file.
   Gemini (`apps/ai/gemini.py`, Interactions API over httpx, `store: false`) draws the saved scene or
   retouches an image on a background thread; `adapt_scene` = Claude rewrites the scene (nothing saved).
   A row `running` for 20 min is marked failed (`interrupted`). `Flashcard.image` stays the only source
