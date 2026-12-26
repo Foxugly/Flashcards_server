@@ -1,7 +1,7 @@
 """Markers: who and what is where on a card's decor.
 
 A marker is a letter (`ref`), a place on the field in metres (`field`'s axes; `z` =
-height above the water or the deck) and a text that says what it stands for. The
+height above its level) and a text that says what it stands for. The
 picture sent to Gemini shows a pink figure at each place, at the right size, with its
 letter; the prompt says what each letter is.
 """
@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Any
 from PIL import Image, ImageDraw, ImageFont
 
 from apps.collections_app.errors import ServiceError
-from apps.illustrations import field, shapes, terrain
-from apps.illustrations.shapes import Bad, Shape, number, text
+from apps.illustrations import field, presets, shapes, terrain
+from apps.illustrations.shapes import Bad, Level, Shape, number, text
 
 if TYPE_CHECKING:
     from apps.collections_app.models import Collection
@@ -32,21 +32,6 @@ LIMITS = {
     "z": (-10.0, 10.0),
 }
 ELEMENTS_MAX = 40
-_USUAL = {s["key"]: s["size"] for s in shapes.DEFAULTS}
-#: What a collection offers until its owner changes the list.
-DEFAULT_ELEMENTS: list[Element] = [
-    {"name": name, "kind": kind, "size": _USUAL[kind], "text": words}
-    for name, kind, words in (
-        ("Joueur blanc", "water", "joueur, bonnet blanc"),
-        ("Joueur bleu", "water", "joueur, bonnet bleu"),
-        ("Gardien blanc", "water", "gardien de l'équipe blanche, bonnet rouge n° 1"),
-        ("Gardien bleu", "water", "gardien de l'équipe bleue, bonnet rouge n° 1"),
-        ("Ballon", "object", "le ballon jaune"),
-        ("Arbitre", "standing", "arbitre tout en blanc"),
-        ("Coach", "standing", "coach, debout au bord du bassin"),
-        ("Remplaçant", "seated", "remplaçant assis sur le banc"),
-    )
-]
 PINK, INK = "#ff2fd0", "#400030"
 
 
@@ -56,21 +41,38 @@ def _bad(detail: str) -> ServiceError:
 
 def shapes_of(collection: Collection) -> list[Shape]:
     own = collection.marker_shapes
-    return shapes.DEFAULTS if own is None else own
+    if own is None:
+        return presets.load(collection.preset)["shapes"]
+    # Drawn before there were levels.
+    return [_levelled(s) if "deck" in s else s for s in own]
+
+
+def _levelled(shape: Shape) -> Shape:
+    out = {k: v for k, v in shape.items() if k != "deck"}
+    return {**out, "level": "deck" if shape["deck"] else "water"}
+
+
+def levels_of(collection: Collection) -> list[Level]:
+    own = collection.marker_levels
+    return presets.load(collection.preset)["levels"] if own is None else own
 
 
 def elements_of(collection: Collection) -> list[Element]:
     own = collection.marker_elements
-    return DEFAULT_ELEMENTS if own is None else own
+    return presets.load(collection.preset)["elements"] if own is None else own
 
 
 def shaped(collection: Collection, placed: list[Marker]) -> list[Marker]:
-    """The markers, each with its `shape`: what the functions below read."""
+    """The markers, each with its `shape` and `level`: what the functions below read."""
     known = {s["key"]: s for s in shapes_of(collection)}
+    levels = levels_of(collection)
+    heights = {lv["key"]: lv for lv in levels}
     out = []
     for m in placed:
         shape = known.get(m["kind"], shapes.UNKNOWN)
-        out.append({**m, "shape": shape, "size": m.get("size", shape["size"])})
+        level = heights.get(shape["level"], levels[0])
+        size = m.get("size", shape["size"])
+        out.append({**m, "shape": shape, "level": level, "size": size})
     return out
 
 
@@ -133,7 +135,8 @@ def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
 
 
 def _at(view: field.View, m: Marker) -> field.Vec:
-    base = view.terrain["ground"]["z"] if m["shape"]["deck"] else 0.0
+    level = m["level"]["z"]
+    base = view.terrain["ground"]["z"] if level is None else level
     return (m["x"], m["y"], base + m["z"])
 
 
@@ -188,7 +191,8 @@ def _figure(d: ImageDraw.ImageDraw, m: Marker, p: field.Point, split: bool) -> f
     s = metre * m["size"]
     width = max(2, int(metre * 0.03))
     # Seen from above, the water hides what is below it.
-    floor = -shapes.REACH if split else -max(m["z"], 0.0) / m["size"]
+    all_seen = split or not m["level"]["hides"]
+    floor = -shapes.REACH if all_seen else -max(m["z"], 0.0) / m["size"]
     for part in m["shape"]["parts"]:
         seen = shapes.above(part, floor)
         if len(seen) > 2:

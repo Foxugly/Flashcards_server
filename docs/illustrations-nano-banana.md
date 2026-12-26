@@ -125,3 +125,7 @@ Rien du sujet n'est dans le code : `apps/illustrations/presets/*.json` contient 
 Le terrain est aussi une donnée (`terrain` du modèle, `Collection.terrain` une fois changé, `apps/illustrations/terrain.py`) :
 dimensions, bassin, zones, lignes et objets, en mètres. Le terrain water-polo est verrouillé : il se déverrouille d'abord,
 seul. Chaque version de décor garde le terrain qu'elle montre (`DecorImage.terrain`).
+
+Chaque forme se pose sur un **niveau** (`Collection.marker_levels`) : nom, hauteur en mètres (vide = le sol du
+terrain, le bord du bassin) et « cache ce qui est dessous ». Niveaux, formes et éléments par défaut viennent du
+modèle (`presets/*.json`) ; une nouvelle collection part d'un modèle (`preset`) ou d'une collection à soi (`copy_from`).

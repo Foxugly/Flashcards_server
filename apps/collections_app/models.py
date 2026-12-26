@@ -76,9 +76,11 @@ class Collection(TranslatableModel):
     )
     #: The terrain once changed (`illustrations.terrain`); None: the preset's.
     terrain = models.JSONField(null=True, blank=True)
-    #: What can be placed on a decor (`illustrations.markers`); None: the defaults.
+    #: What can be placed on a decor (`illustrations.markers`); None: the preset's.
     marker_elements = models.JSONField(null=True, blank=True)
-    #: Their outlines (`illustrations.shapes`); None: the defaults.
+    #: The heights where they stand (`illustrations.shapes`); None: the preset's.
+    marker_levels = models.JSONField(null=True, blank=True)
+    #: Their outlines (`illustrations.shapes`); None: the preset's.
     marker_shapes = models.JSONField(null=True, blank=True)
     #: Reference plan (JPEG, PNG or WebP) sent to Gemini with every illustration.
     image_plan = models.FileField(upload_to=image_plan_path, blank=True, max_length=200)

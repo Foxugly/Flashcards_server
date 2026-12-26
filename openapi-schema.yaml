@@ -3062,6 +3062,11 @@ components:
         owner_email:
           type: string
           format: email
+        preset:
+          $ref: '#/components/schemas/PresetEnum'
+        copy_from:
+          type: string
+          maxLength: 80
         translations:
           type: object
           additionalProperties:
@@ -3100,6 +3105,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarkerShape'
+          readOnly: true
+        marker_levels:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkerLevel'
           readOnly: true
         preset:
           type: string
@@ -3145,6 +3155,7 @@ components:
       - languages
       - last_number
       - marker_elements
+      - marker_levels
       - marker_shapes
       - max_level
       - name
@@ -3589,6 +3600,27 @@ components:
       - name
       - size
       - text
+    MarkerLevel:
+      type: object
+      description: A height where shapes stand (`apps.illustrations.shapes`).
+      properties:
+        key:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 60
+        z:
+          type: number
+          format: double
+          nullable: true
+        hides:
+          type: boolean
+      required:
+      - hides
+      - key
+      - name
+      - z
     MarkerShape:
       type: object
       description: The outline of what is placed on a decor (`apps.illustrations.shapes`).
@@ -3599,8 +3631,9 @@ components:
         name:
           type: string
           maxLength: 60
-        deck:
-          type: boolean
+        level:
+          type: string
+          maxLength: 40
         size:
           type: number
           format: double
@@ -3614,8 +3647,8 @@ components:
                 type: number
                 format: double
       required:
-      - deck
       - key
+      - level
       - name
       - parts
       - size
@@ -3857,6 +3890,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarkerElement'
+        marker_levels:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkerLevel'
         marker_shapes:
           type: array
           items:

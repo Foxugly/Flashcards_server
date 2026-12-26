@@ -58,7 +58,7 @@ class MarkerSerializer(serializers.Serializer[Any]):
     ref = serializers.CharField(max_length=1)
     #: The `key` of a shape of the collection.
     kind = serializers.CharField(max_length=40)
-    #: Metres on the field; `z`: above the water or the deck.
+    #: Metres on the field; `z`: above the level of its shape.
     x = serializers.FloatField()
     y = serializers.FloatField()
     z = serializers.FloatField()
@@ -73,8 +73,8 @@ class MarkerShapeSerializer(serializers.Serializer[Any]):
     key = serializers.CharField(max_length=40)
     #: What the prompt calls it.
     name = serializers.CharField(max_length=shapes.NAME_MAX)
-    #: It stands on the deck, not in the water.
-    deck = serializers.BooleanField()
+    #: The `key` of the level where it stands.
+    level = serializers.CharField(max_length=40)
     #: Usual height in metres.
     size = serializers.FloatField()
     #: Polygons of [x, y] in heights: y 0 = its foot, 1 = its top.
@@ -83,6 +83,17 @@ class MarkerShapeSerializer(serializers.Serializer[Any]):
             child=serializers.ListField(child=serializers.FloatField())
         )
     )
+
+
+class MarkerLevelSerializer(serializers.Serializer[Any]):
+    """A height where shapes stand (`apps.illustrations.shapes`)."""
+
+    key = serializers.CharField(max_length=40)
+    name = serializers.CharField(max_length=shapes.NAME_MAX)
+    #: Metres; None: the ground of the terrain (the edge of the pool).
+    z = serializers.FloatField(allow_null=True)
+    #: What is below it is not seen (the water, a floor).
+    hides = serializers.BooleanField()
 
 
 class MarkerElementSerializer(serializers.Serializer[Any]):
@@ -218,6 +229,9 @@ class CollectionCreateSerializer(serializers.Serializer[dict[str, Any]]):
     max_level = serializers.IntegerField(required=False, min_value=1, max_value=10)
     #: Superadmin only (another account as owner); others create for themselves.
     owner_email = serializers.EmailField(required=False)
+    preset = serializers.ChoiceField(choices=presets.NAMES, required=False)
+    #: The slug of an own collection: its illustration settings, not a preset.
+    copy_from = serializers.CharField(max_length=80, required=False)
     translations = _lang_map(NameTextSerializer())
 
 
@@ -235,6 +249,7 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
         required=False, allow_blank=True, max_length=2000, trim_whitespace=False
     )
     marker_elements = MarkerElementSerializer(many=True, required=False)
+    marker_levels = MarkerLevelSerializer(many=True, required=False)
     marker_shapes = MarkerShapeSerializer(many=True, required=False)
     preset = serializers.ChoiceField(choices=presets.NAMES, required=False)
     #: None: back to the preset's.
@@ -377,6 +392,7 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     image_avoid = serializers.CharField()
     marker_elements = serializers.SerializerMethodField()
     marker_shapes = serializers.SerializerMethodField()
+    marker_levels = serializers.SerializerMethodField()
     preset = serializers.CharField()
     ai_texts = serializers.SerializerMethodField()
     terrain = serializers.SerializerMethodField()
@@ -398,6 +414,10 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     @extend_schema_field(TerrainSerializer)
     def get_terrain(self, obj: Any) -> dict[str, Any]:
         return terrain.of(obj)
+
+    @extend_schema_field(MarkerLevelSerializer(many=True))
+    def get_marker_levels(self, obj: Any) -> list[dict[str, Any]]:
+        return markers.levels_of(obj)
 
     @extend_schema_field(MarkerShapeSerializer(many=True))
     def get_marker_shapes(self, obj: Any) -> list[dict[str, Any]]:

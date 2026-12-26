@@ -1,20 +1,24 @@
 """Shapes: the outlines a collection gives to what is placed on a decor.
 
-An outline is a list of polygons in heights of the shape: 0 = its foot (the water or
-the deck), 1 = its top, x = 0 its middle. What is below 0 is the part under the water:
-only seen from under the water, or when the shape comes out of it.
+An outline is a list of polygons in heights of the shape: 0 = its foot (at the
+height of its level), 1 = its top, x = 0 its middle. What is below 0 is hidden by a
+level that hides (the water), unless the camera is there or the shape comes out of it.
+
+A level is a height where shapes stand: the water, the edge, the ground, a stage.
 """
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Callable
 from typing import Any
 
 from apps.collections_app.errors import ServiceError
+from apps.illustrations import presets
 
 Shape = dict[str, Any]
+#: `z` in metres; None: the ground of the terrain (the edge of the pool).
+Level = dict[str, Any]
 Polygon = list[list[float]]
 Bad = Callable[[str], ServiceError]
 
@@ -69,28 +73,59 @@ def _parts(value: Any) -> list[Polygon]:
     return parts
 
 
-def parse(value: Any) -> list[Shape]:
+KEY = re.compile(r"[a-z0-9-]{1,40}")
+LEVELS_MAX = 12
+
+
+def parse_levels(value: Any) -> list[Level]:
+    def bad(detail: str) -> ServiceError:
+        return ServiceError("invalid_marker_levels", detail)
+
+    if not isinstance(value, list) or not 1 <= len(value) <= LEVELS_MAX:
+        raise bad(f"Levels are a list of 1 to {LEVELS_MAX}.")
+    out: list[Level] = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) != {"key", "name", "z", "hides"}:
+            raise bad("A level has exactly: key, name, z, hides.")
+        key = item["key"]
+        if not isinstance(key, str) or not KEY.fullmatch(key):
+            raise bad("A key has 1 to 40 lowercase letters, digits or hyphens.")
+        if any(lv["key"] == key for lv in out):
+            raise bad(f"Two levels {key}.")
+        name = text(item["name"], NAME_MAX, "A level's name", bad).strip()
+        if not name:
+            raise bad("A level has a name.")
+        if not isinstance(item["hides"], bool):
+            raise bad("hides is true or false.")
+        z = item["z"]
+        if z is not None:
+            z = round(number(z, "The height of a level", (-10, 20), bad), 2)
+        out.append({"key": key, "name": name, "z": z, "hides": item["hides"]})
+    return out
+
+
+def parse(value: Any, levels: list[Level]) -> list[Shape]:
     if not isinstance(value, list) or not 1 <= len(value) <= SHAPES_MAX:
         raise _bad(f"Shapes are a list of 1 to {SHAPES_MAX}.")
     out: list[Shape] = []
     for item in value:
         if not isinstance(item, dict) or set(item) != set(DEFAULTS[0]):
-            raise _bad("A shape has exactly: key, name, deck, size, parts.")
+            raise _bad("A shape has exactly: key, name, level, size, parts.")
         key = item["key"]
-        if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9-]{1,40}", key):
+        if not isinstance(key, str) or not KEY.fullmatch(key):
             raise _bad("A key has 1 to 40 lowercase letters, digits or hyphens.")
         if any(s["key"] == key for s in out):
             raise _bad(f"Two shapes {key}.")
         name = text(item["name"], NAME_MAX, "A shape's name", _bad).strip()
         if not name:
             raise _bad("A shape has a name.")
-        if not isinstance(item["deck"], bool):
-            raise _bad("deck is true or false.")
+        if item["level"] not in [lv["key"] for lv in levels]:
+            raise _bad("The level of a shape is the key of a level.")
         out.append(
             {
                 "key": key,
                 "name": name,
-                "deck": item["deck"],
+                "level": item["level"],
                 "size": number(item["size"], "size", SIZE_LIMITS, _bad),
                 "parts": _parts(item["parts"]),
             }
@@ -109,51 +144,6 @@ def above(part: Polygon, floor: float) -> Polygon:
     return out
 
 
-# --- what a collection starts with, drawn in metres --------------------------------
-
-
-def _oval(low: float, high: float, half: float) -> Polygon:
-    middle, tall = (low + high) / 2, (high - low) / 2
-    turns = [2 * math.pi * i / 24 for i in range(24)]
-    return [[half * math.sin(a), middle + tall * math.cos(a)] for a in turns]
-
-
-def _bar(half: float, low: float, high: float) -> Polygon:
-    """A rectangle with cut corners."""
-    c = 0.04
-    right = [[half - c, low], [half, low + c], [half, high - c], [half - c, high]]
-    return right + [[-x, y] for x, y in reversed(right)]
-
-
-def _shape(key: str, name: str, deck: bool, size: float, *parts: Polygon) -> Shape:
-    scaled = [[[round(n / size, 3) for n in p] for p in part] for part in parts]
-    return {"key": key, "name": name, "deck": deck, "size": size, "parts": scaled}
-
-
-_SHOULDERS = [[-0.26, 0.0], [-0.21, 0.14], [0.21, 0.14], [0.26, 0.0]]
-#: Until the owner changes the list; the keys are those of the first markers.
-DEFAULTS: list[Shape] = [
-    _shape(
-        "water",
-        "Dans l'eau",
-        False,
-        0.38,
-        _bar(0.12, -1.5, -0.7),
-        _bar(0.21, -0.75, 0.04),
-        _SHOULDERS,
-        _oval(0.1, 0.38, 0.1),
-    ),
-    _shape("standing", "Debout", True, 1.8, _bar(0.25, 0, 1.5), _oval(1.5, 1.8, 0.1)),
-    _shape(
-        "seated",
-        "Assis",
-        True,
-        1.33,
-        _bar(0.22, 0, 0.5),
-        _bar(0.25, 0.45, 1.05),
-        _oval(1.05, 1.33, 0.1),
-    ),
-    _shape("object", "Objet", False, 0.22, _oval(0, 0.22, 0.11)),
-]
+DEFAULTS: list[Shape] = presets.load(presets.DEFAULT)["shapes"]
 #: For a shape that is gone (an old image).
 UNKNOWN = DEFAULTS[-1]
