@@ -25,7 +25,7 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   UPDATE/DELETE), `ChangeRecorder`.
 - `apps/api`: REST views under `/api/v1/collections/<slug>/…`, `{code, detail}` errors.
 - `apps/ai`: Claude client (`call_json`, streamed `call_text`, `AIUsage` with cache tokens),
-  card translation.
+  translation of a card or of the missing category names.
 - `apps/illustrations`: `CardImage`, the gallery of a card (deck, upload, generated, retouched).
   Files are deleted only by `cards.services.delete_gallery_image` and `decors.delete_image`.
   Gemini (`apps/ai/gemini.py`, Interactions API over httpx, `store: false`) draws the saved scene or

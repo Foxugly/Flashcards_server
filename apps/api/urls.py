@@ -39,6 +39,7 @@ urlpatterns = [
     path(C + "members/", sv.MemberListView.as_view()),
     path(C + "members/<int:member_id>/", sv.MemberDetailView.as_view()),
     path(C + "categories/", sv.CategoryListView.as_view()),
+    path(C + "categories/translate/", sv.CategoryTranslateView.as_view()),
     path(C + "categories/<int:category_id>/", sv.CategoryDetailView.as_view()),
     path(C + "statuses/", sv.StatusListView.as_view()),
     path(C + "statuses/<slug:key>/", sv.StatusDetailView.as_view()),
