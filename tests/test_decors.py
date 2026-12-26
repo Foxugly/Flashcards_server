@@ -21,7 +21,7 @@ from apps.ai import gemini
 from apps.ai.models import AIUsage
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
-from apps.illustrations import decors, field, jobs, review, services
+from apps.illustrations import decors, field, jobs, review, services, terrain
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.illustrations.presets import load as load_preset
 from tests.factories import client_for, make_collection, make_member
@@ -99,7 +99,11 @@ def test_only_the_owner_writes_and_each_change_is_logged(env) -> None:
     c, owner, mod = env
     assert refused(decors.create_decor, c, mod, name="A")[1] == 403
     d = decors.create_decor(c, owner, name=" A ")
-    assert (d.name, d.view, d.sort_order) == ("A", decors.DEFAULT_VIEW, 0)
+    assert (d.name, d.view, d.sort_order) == (
+        "A",
+        terrain.default_view(terrain.DEFAULT),
+        0,
+    )
     assert decors.create_decor(c, owner, name="B").sort_order == 1
     assert refused(decors.create_decor, c, owner, name="A")[0] == "decor_name_taken"
     assert refused(decors.create_decor, c, owner, name=" ")[0] == "invalid_decor"
@@ -354,12 +358,13 @@ def test_a_fault_of_the_backdrop_is_not_held_against_the_scene(
     env, card, decor, monkeypatch, claude, fake, run
 ) -> None:
     """A backdrop made before the outer lines: the scene cannot show them."""
-    seen = iter([["outer line"], ["outer line", "goal line"]])
+    outer = "Lignes extérieures gauches"
+    seen = iter([[outer], [outer, "Ligne de but gauche"]])
     row = CardImage(card=card, decor_image=decor.current, created_by=env[2])
     monkeypatch.setattr(field, "missing_lines", lambda view, image: next(seen))
     verdict = review.examine(row, drawing(), drawing())
     assert [p["detail"] for p in verdict.problems] == [
-        review.FIELD_PROBLEMS["goal line"]
+        "Une partie de la ligne de but manque ou n'a pas la bonne couleur."
     ]
 
 

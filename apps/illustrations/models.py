@@ -15,6 +15,7 @@ from django.db.models import Q, Value
 from django.utils import timezone
 
 from apps.cards.models import card_image_path
+from apps.illustrations import field, terrain
 
 
 def gallery_path(instance: CardImage, filename: str) -> str:
@@ -62,6 +63,12 @@ class Decor(models.Model):
     def __str__(self) -> str:
         return self.name
 
+    def camera(self) -> field.View | None:
+        """On the collection's terrain; None with the owner's own drawing."""
+        if self.base or self.view is None:
+            return None
+        return field.View.load(self.view, terrain.of(self.collection))
+
 
 class DecorImage(models.Model):
     """One version of a backdrop."""
@@ -76,6 +83,8 @@ class DecorImage(models.Model):
     #: The decor's text and view when this version was made.
     text = models.TextField(blank=True, default="")
     view = models.JSONField(null=True, blank=True)
+    #: The terrain it shows; None: the water-polo one (`terrain.DEFAULT`).
+    terrain = models.JSONField(null=True, blank=True)
     #: The owner's drawing it was made from (its file name), "" with a view.
     base_name = models.CharField(max_length=200, blank=True, default="")
     #: What the automatic check found: `[{kind, severity, detail}]`.
@@ -99,6 +108,24 @@ class DecorImage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.state} (decor {self.decor_id})"
+
+    def camera(self) -> field.View | None:
+        """On the terrain as it was; None for a version of the owner's own drawing."""
+        if self.view is None:
+            return None
+        return field.View.load(self.view, self.terrain or terrain.DEFAULT)
+
+    def outdated(self) -> bool:
+        """The decor or the terrain changed since."""
+        decor = self.decor
+        if self.text != decor.prompt or self.base_name != (decor.base.name or ""):
+            return True
+        if decor.base:
+            return False
+        now = terrain.of(decor.collection)
+        return self.view != decor.view or not terrain.same(
+            self.terrain or terrain.DEFAULT, now
+        )
 
 
 class CardImage(models.Model):

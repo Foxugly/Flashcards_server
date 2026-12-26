@@ -74,6 +74,8 @@ class Collection(TranslatableModel):
     ai_texts = models.JSONField(
         default=dict, blank=True, db_default=Value({}, models.JSONField())
     )
+    #: The terrain once changed (`illustrations.terrain`); None: the preset's.
+    terrain = models.JSONField(null=True, blank=True)
     #: What can be placed on a decor (`illustrations.markers`); None: the defaults.
     marker_elements = models.JSONField(null=True, blank=True)
     #: Their outlines (`illustrations.shapes`); None: the defaults.

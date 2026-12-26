@@ -34,27 +34,7 @@ class Verdict(NamedTuple):
 
 ERROR, MINOR = "error", "minor"
 
-FIELD_PROBLEMS = {
-    "framing": "Le terrain ou le cadrage ne correspond plus au décor.",
-    "goal line": "Une partie de la ligne de but manque ou n'a pas la bonne couleur.",
-    "touch line (table side)": (
-        "La ligne de touche côté table manque en partie ou n'a pas la bonne couleur."
-    ),
-    "touch line (bench side)": (
-        "La ligne de touche côté bancs manque en partie ou n'a pas la bonne couleur."
-    ),
-    "re-entry area": "Une zone de rentrée est incomplète.",
-    "re-entry area (table side)": (
-        "Une zone de rentrée est dessinée du côté de la table."
-    ),
-    "outer line": (
-        "Hors du champ de jeu, une ligne de flotteurs blancs n'est pas complète "
-        "jusqu'au bord du bassin."
-    ),
-    "line past the corner": (
-        "Hors du champ de jeu, des flotteurs sont rouges au lieu d'être blancs."
-    ),
-}
+FRAMING = "Le terrain ou le cadrage ne correspond plus au décor."
 
 
 def check_schema(kinds: list[str]) -> dict[str, Any]:
@@ -86,14 +66,28 @@ _CLAUDE_WIDTH = 1568
 TIMEOUT_SECONDS = 120
 
 
-def field_problems(view: dict[str, Any] | None, data: bytes) -> list[Problem]:
+def _said(line: dict[str, Any]) -> str:
+    """The owner's words for a line that is wrong, or ready-made ones."""
+    if line["problem"]:
+        return str(line["problem"])
+    if line["forbidden"]:
+        return f"« {line['name']} » ne devrait pas être dessiné."
+    return f"« {line['name']} » manque en partie ou n'a pas la bonne couleur."
+
+
+def field_problems(view: field.View | None, data: bytes) -> list[Problem]:
     """What is wrong with the lines (nothing to compare with without a view)."""
     if view is None:
         return []
     with Image.open(io.BytesIO(data)) as image:
-        names = field.missing_lines(field.View.parse(view), image)
+        names = field.missing_lines(view, image)
+    # Several lines may have the same words (left and right): said once.
+    said = [_said(ln) for ln in view.terrain["lines"] if ln["name"] in names]
+    if field.FRAMING in names:
+        said = [FRAMING]
     return [
-        {"kind": "field", "severity": ERROR, "detail": FIELD_PROBLEMS[n]} for n in names
+        {"kind": "field", "severity": ERROR, "detail": words}
+        for words in dict.fromkeys(said)
     ]
 
 
@@ -119,13 +113,14 @@ def examine(row: CardImage, data: bytes, decor: bytes) -> Verdict:
     version = row.decor_image
     assert version is not None  # noqa: S101 - only called for a scene on a backdrop
     # What the backdrop itself lacks is not the scene's fault.
-    known = field_problems(version.view, decor)
-    problems = [p for p in field_problems(version.view, data) if p not in known]
+    view = version.camera()
+    known = field_problems(view, decor)
+    problems = [p for p in field_problems(view, data) if p not in known]
     collection = row.card.collection
     request: dict[str, Any] = {"scene": row.scene, "decor": version.text}
     if row.markers:
         placed = markers.shaped(collection, row.markers)
-        request["markers"] = markers.described(version.view, placed)
+        request["markers"] = markers.described(view, placed)
     if row.instruction:
         request["change_asked"] = row.instruction
     try:

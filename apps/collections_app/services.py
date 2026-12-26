@@ -25,7 +25,7 @@ from apps.collections_app.models import (
 )
 from apps.collections_app.permissions import is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
-from apps.illustrations import markers, presets, shapes
+from apps.illustrations import markers, presets, shapes, terrain
 from apps.illustrations import texts as ai_texts
 
 
@@ -133,6 +133,10 @@ def update_collection(
         changed = ai_texts.merged(c, data["ai_texts"])
         rec.field(c, "ai_texts", c.ai_texts, changed, object_type="collection")
         c.ai_texts = changed
+    if "terrain" in data:
+        land = terrain.changed(c, data["terrain"])
+        rec.field(c, "terrain", c.terrain, land, object_type="collection")
+        c.terrain = land
     if "marker_shapes" in data:
         drawn = shapes.parse(data["marker_shapes"])
         _check_shapes_in_use(c, drawn, keep_elements="marker_elements" not in data)

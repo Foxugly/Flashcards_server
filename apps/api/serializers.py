@@ -12,7 +12,7 @@ from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.illustrations import markers, presets, shapes, texts
+from apps.illustrations import markers, presets, shapes, terrain, texts
 
 LANG_CODES = [code for code, _ in settings.LANGUAGES]
 
@@ -95,6 +95,86 @@ class MarkerElementSerializer(serializers.Serializer[Any]):
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
 
 
+def _place(**kw: Any) -> serializers.ListField:
+    """[x, y] in metres."""
+    return serializers.ListField(child=serializers.FloatField(), **kw)
+
+
+class _BoxSerializer(serializers.Serializer[Any]):
+    low = _place()
+    high = _place()
+
+
+class TerrainHallSerializer(_BoxSerializer):
+    height = serializers.FloatField()
+
+
+class TerrainPoolSerializer(_BoxSerializer):
+    depth = serializers.FloatField()
+
+
+class TerrainZoneSerializer(_BoxSerializer):
+    name = serializers.CharField(max_length=terrain.NAME_MAX)
+    color = serializers.CharField()
+
+
+class TerrainGroundSerializer(serializers.Serializer[Any]):
+    z = serializers.FloatField()
+    color = serializers.CharField()
+
+
+class TerrainSegmentSerializer(serializers.Serializer[Any]):
+    start = _place()
+    end = _place()
+    color = serializers.ChoiceField(choices=terrain.COLORS)
+
+
+class TerrainLineSerializer(serializers.Serializer[Any]):
+    name = serializers.CharField(max_length=terrain.NAME_MAX)
+    #: What the check says when it is wrong; empty: ready-made words.
+    problem = serializers.CharField(max_length=terrain.PROBLEM_MAX, allow_blank=True)
+    style = serializers.ChoiceField(choices=terrain.STYLES)
+    width = serializers.FloatField()
+    #: Looked for in the generated images.
+    checked = serializers.BooleanField()
+    #: Counts to tell whether the framing is right.
+    framing = serializers.BooleanField()
+    #: Also looked for from the surface of the water.
+    surface = serializers.BooleanField()
+    #: Never drawn: what must not be there.
+    forbidden = serializers.BooleanField()
+    segments = TerrainSegmentSerializer(many=True)
+
+
+class TerrainObjectSerializer(serializers.Serializer[Any]):
+    kind = serializers.ChoiceField(choices=terrain.KINDS)
+    name = serializers.CharField(max_length=terrain.NAME_MAX)
+    x = serializers.FloatField()
+    y = serializers.FloatField()
+    #: Where it looks, in degrees: 0 = along x, 90 = along y.
+    angle = serializers.FloatField()
+    width = serializers.FloatField()
+    depth = serializers.FloatField()
+    height = serializers.FloatField()
+    seats = serializers.IntegerField()
+    color = serializers.CharField()
+
+
+class TerrainSerializer(serializers.Serializer[Any]):
+    """In metres, seen from above (`apps.illustrations.terrain`)."""
+
+    locked = serializers.BooleanField()
+    size = _place()
+    hall = TerrainHallSerializer()
+    ground = TerrainGroundSerializer()
+    pool = TerrainPoolSerializer(allow_null=True)
+    zones = TerrainZoneSerializer(many=True)
+    lines = TerrainLineSerializer(many=True)
+    objects = TerrainObjectSerializer(many=True)
+    #: Where the grey figures of the scale stand; empty: spread over the field.
+    figures = serializers.ListField(child=_place())
+
+
 class AiTextSerializer(serializers.Serializer[Any]):
     """A text of the prompts (`apps.illustrations.texts`)."""
 
@@ -157,6 +237,8 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
     marker_elements = MarkerElementSerializer(many=True, required=False)
     marker_shapes = MarkerShapeSerializer(many=True, required=False)
     preset = serializers.ChoiceField(choices=presets.NAMES, required=False)
+    #: None: back to the preset's.
+    terrain = TerrainSerializer(required=False, allow_null=True)
     #: Only the texts to change; null = back to the template.
     ai_texts = serializers.DictField(
         child=serializers.CharField(
@@ -297,6 +379,7 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     marker_shapes = serializers.SerializerMethodField()
     preset = serializers.CharField()
     ai_texts = serializers.SerializerMethodField()
+    terrain = serializers.SerializerMethodField()
     #: Reference plan sent with every illustration.
     image_plan_url = serializers.SerializerMethodField()
     name = serializers.SerializerMethodField()
@@ -311,6 +394,10 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     @extend_schema_field(AiTextSerializer(many=True))
     def get_ai_texts(self, obj: Any) -> list[dict[str, Any]]:
         return texts.all_of(obj)
+
+    @extend_schema_field(TerrainSerializer)
+    def get_terrain(self, obj: Any) -> dict[str, Any]:
+        return terrain.of(obj)
 
     @extend_schema_field(MarkerShapeSerializer(many=True))
     def get_marker_shapes(self, obj: Any) -> list[dict[str, Any]]:

@@ -19,23 +19,13 @@ from apps.cards.images import clean_generated, clean_image
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import is_owner
-from apps.illustrations import field, jobs, prompts, review
+from apps.illustrations import field, jobs, prompts, review, terrain
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
 LOGGER = logging.getLogger(__name__)
 
 NAME_MAX, PROMPT_MAX, DECORS_MAX = 80, 4000, 40
-#: A new decor starts from the wide view.
-DEFAULT_VIEW = {
-    "x": 12.5,
-    "y": 33.9,
-    "z": 17.5,
-    "target_x": 12.5,
-    "target_y": 12.2,
-    "target_z": 0.0,
-    "zoom": 0.6,
-}
 
 
 def _require_owner(actor: Any, collection: Collection) -> None:
@@ -62,9 +52,9 @@ def _prompt(value: Any) -> str:
     return value
 
 
-def _view(value: Any) -> dict[str, float]:
-    parsed = field.View.parse(value)
-    return {name: getattr(parsed, name) for name in field.VIEW_LIMITS}
+def _view(collection: Collection, value: Any) -> dict[str, float]:
+    parsed = field.View.parse(value, terrain.of(collection))
+    return {name: getattr(parsed, name) for name in field.VIEW_KEYS}
 
 
 def _lock(collection: Collection) -> None:
@@ -89,7 +79,9 @@ def create_decor(
         collection=collection,
         name=_name(collection, name),
         prompt=_prompt(prompt),
-        view=_view(DEFAULT_VIEW if view is None else view),
+        view=_view(collection, view)
+        if view is not None
+        else terrain.default_view(terrain.of(collection)),
         sort_order=0 if last is None else last + 1,
     )
     rec = ChangeRecorder(actor, collection)
@@ -110,7 +102,7 @@ def update_decor(decor: Decor, actor: Any, *, data: dict[str, Any]) -> Decor:
     if "prompt" in data:
         new["prompt"] = _prompt(data["prompt"])
     if "view" in data:
-        new["view"] = _view(data["view"])
+        new["view"] = _view(decor.collection, data["view"])
     rec = ChangeRecorder(actor, decor.collection)
     for name, value in new.items():
         rec.field(fresh, name, getattr(fresh, name), value, object_type="decor")
@@ -206,12 +198,13 @@ def add_image(decor: Decor, actor: Any, upload: Any) -> DecorImage:
     _require_owner(actor, decor.collection)
     content = _raster(upload)
     with content.open() as f:
-        problems = review.field_problems(_checked_view(decor), f.read())
+        problems = review.field_problems(decor.camera(), f.read())
     content.seek(0)
     row = DecorImage(
         decor=decor,
         text=decor.prompt,
         view=_checked_view(decor),
+        terrain=terrain.snapshot(terrain.of(decor.collection)),
         base_name=decor.base.name or "",
         problems=problems,
         created_by=actor,
@@ -242,6 +235,7 @@ def start_decor(decor: Decor, actor: Any) -> DecorImage:
         state=DecorImage.RUNNING,
         text=decor.prompt,
         view=_checked_view(decor),
+        terrain=terrain.snapshot(terrain.of(decor.collection)),
         base_name=decor.base.name or "",
         model=settings.GEMINI_IMAGE_MODEL,
         created_by=actor,
@@ -260,8 +254,8 @@ def _run(pk: int) -> None:
 
 def _draw(row: DecorImage) -> None:
     decor = row.decor
-    if row.view is not None:
-        view = field.View.parse(row.view)
+    view = row.camera()
+    if view is not None:
         base = (field.png(field.render(view)), "image/png")
     else:
         attached = jobs.attachment(decor.base)
@@ -272,7 +266,7 @@ def _draw(row: DecorImage) -> None:
     refresh_connection()
     jobs.bill(row.created_by, decor.collection, result, "generate_decor", "ok")
     content = jobs.cleaned(result, clean_generated)
-    row.problems = review.field_problems(row.view, content.read())
+    row.problems = review.field_problems(view, content.read())
     content.seek(0)
     row.model = result.model[:80]
     jobs.finish(row, content, ("problems",))
@@ -280,14 +274,18 @@ def _draw(row: DecorImage) -> None:
 
 def scale_image(version: DecorImage) -> tuple[bytes, str] | None:
     """The same view with grey figures: how large a person is at each distance."""
-    if version.view is None:
+    view = version.camera()
+    if view is None:
         return None
-    image = field.render(field.View.parse(version.view), ghosts=True)
+    image = field.render(view, ghosts=True)
     return field.png(image), "image/png"
 
 
-def preview(view: Any) -> bytes:
-    """The drawing of a view, while it is being chosen."""
+def preview(collection: Collection, view: Any, drawn: Any = None) -> bytes:
+    """The drawing of a view while it is being chosen, or of a terrain (`drawn`) that
+    is being changed; without a view, the whole of it."""
+    land = terrain.of(collection) if drawn is None else terrain.parse(drawn)
+    seen = field.View.parse(view or terrain.default_view(land), land)
     out = io.BytesIO()
-    field.render(field.View.parse(view), width=960).save(out, "JPEG", quality=85)
+    field.render(seen, width=960).save(out, "JPEG", quality=85)
     return out.getvalue()

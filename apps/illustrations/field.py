@@ -1,10 +1,7 @@
-"""The water-polo field, to scale: the one place where its dimensions live.
+"""A terrain (`terrain.py`) seen by a camera, to scale.
 
-`render` draws it empty from any camera (the base Gemini dresses up as a backdrop),
-`missing_lines` tells whether a generated image still shows the lines of that camera.
-
-Metres. x: along the field (goal lines at 0 and 25). y: across it (0 = officials'
-table side, 20 = benches side). z: up, 0 = the water surface.
+`render` draws it empty (the base Gemini dresses up as a backdrop), `missing_lines`
+tells whether a generated image still shows the lines of that camera.
 """
 
 from __future__ import annotations
@@ -14,23 +11,30 @@ import io
 import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Any
 
 from PIL import Image, ImageDraw
 
 from apps.collections_app.errors import ServiceError
-
-LENGTH, WIDTH, DEPTH = 25.0, 20.0, 1.8
-#: Open water around the field: behind the goal lines, along the touch lines.
-BEHIND, BESIDE = 5.0, 1.0
-DECK = 0.3
-GOAL_FROM, GOAL_TO, GOAL_HEIGHT, GOAL_DEPTH = 8.5, 11.5, 0.9, 1.1
-FLOAT_RADIUS = 0.08
-#: Bench centre and half length. Turned 45 degrees, right behind the goal line: the
-#: seated players face the centre of the field.
-BENCH_BEHIND, BENCH_Y, BENCH_HALF = 2.0, 23.6, 1.9
+from apps.illustrations.terrain import (
+    DEFAULT,
+    Terrain,
+    figures,
+    ground_at,
+    view_limits,
+)
 
 RED, YELLOW, GREEN, WHITE = "#d62828", "#f4c20d", "#2a9d3a", "#ffffff"
+PALETTE = {
+    "red": RED,
+    "yellow": YELLOW,
+    "green": GREEN,
+    "white": WHITE,
+    "blue": "#1f5fc4",
+    "orange": "#ee7a1b",
+    "black": "#1c1c1c",
+}
 INK = "#333333"
 GHOST = "#8d9499"
 
@@ -39,22 +43,16 @@ NEAR = 0.4
 
 Vec = tuple[float, float, float]
 Point = tuple[float, float, float]
+#: From the axes of an object (along, ahead, z) to the terrain's.
+At = Callable[[float, float, float], Vec]
 
-#: name -> (lowest, highest) of each number of a view.
-VIEW_LIMITS = {
-    "x": (-14.0, 39.0),
-    "y": (-12.0, 34.0),
-    "z": (0.1, 60.0),
-    "target_x": (-5.0, 30.0),
-    "target_y": (-5.0, 25.0),
-    "target_z": (-1.8, 3.0),
-    "zoom": (0.3, 3.0),
-}
+VIEW_KEYS = ("x", "y", "z", "target_x", "target_y", "target_z", "zoom")
 
 
 @dataclass(frozen=True)
 class View:
-    """A camera: where it is, what it looks at, and its zoom (1 = 53 degrees wide)."""
+    """A camera on a terrain: where it is, what it looks at, and its zoom (1 = 53
+    degrees wide)."""
 
     x: float
     y: float
@@ -63,21 +61,29 @@ class View:
     target_y: float
     target_z: float
     zoom: float
+    terrain: Terrain = dataclass_field(
+        default_factory=lambda: DEFAULT, compare=False, repr=False
+    )
 
     @classmethod
-    def parse(cls, data: Any) -> View:
+    def load(cls, data: dict[str, float], terrain: Terrain) -> View:
+        """One that was checked when it was saved."""
+        return cls(**{k: float(data[k]) for k in VIEW_KEYS}, terrain=terrain)
+
+    @classmethod
+    def parse(cls, data: Any, terrain: Terrain = DEFAULT) -> View:
         def bad(detail: str) -> ServiceError:
             return ServiceError("invalid_view", detail)
 
-        if not isinstance(data, dict) or set(data) != set(VIEW_LIMITS):
-            raise bad(f"A view has exactly: {', '.join(VIEW_LIMITS)}.")
-        for name, (low, high) in VIEW_LIMITS.items():
+        if not isinstance(data, dict) or set(data) != set(VIEW_KEYS):
+            raise bad(f"A view has exactly: {', '.join(VIEW_KEYS)}.")
+        for name, (low, high) in view_limits(terrain).items():
             value = data[name]
             if isinstance(value, bool) or not isinstance(value, int | float):
                 raise bad(f"{name} is a number.")
             if not low <= value <= high:  # also refuses NaN
                 raise bad(f"{name} goes from {low:g} to {high:g}.")
-        view = cls(**{k: float(v) for k, v in data.items()})
+        view = cls.load(data, terrain)
         if math.hypot(view.x - view.target_x, view.y - view.target_y) < 0.5:
             raise bad("The camera must not be right above what it looks at.")
         return view
@@ -85,7 +91,7 @@ class View:
     @property
     def split(self) -> bool:
         """At the surface: half above the water, half under it."""
-        return self.z < 0.5
+        return self.z < 0.5 and self.terrain["pool"] is not None
 
 
 def _sub(a: Vec, b: Vec) -> Vec:
@@ -149,83 +155,49 @@ class Camera:
 
 @dataclass(frozen=True)
 class Line:
-    name: str
+    """One part of a line of the terrain (`of`), of one colour."""
+
     start: tuple[float, float]
     end: tuple[float, float]
     color: str
+    z: float
+    of: dict[str, Any]
+
+    @property
+    def name(self) -> str:
+        return self.of["name"]
 
     @property
     def length(self) -> float:
         return math.dist(self.start, self.end)
 
+    @property
+    def width(self) -> float:
+        return self.of["width"]
+
     def at(self, t: float) -> Vec:
         a, b = self.start, self.end
-        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.03)
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, self.z)
 
 
-def lines() -> list[Line]:
+def _parts(terrain: Terrain, line: dict[str, Any]) -> list[Line]:
     out = []
-    for y, side in ((0.0, "table"), (WIDTH, "bench")):
-        for a, b, c in (
-            (0, 2, RED),
-            (2, 6, YELLOW),
-            (6, 19, GREEN),
-            (19, 23, YELLOW),
-            (23, 25, RED),
-        ):
-            out.append(Line(f"touch line ({side} side)", (a, y), (b, y), c))
-    for x, sign in ((0.0, -1), (LENGTH, 1)):
-        for a, b, c in (
-            (0, GOAL_FROM - 2, WHITE),
-            (GOAL_FROM - 2, GOAL_FROM, RED),
-            (GOAL_TO, GOAL_TO + 2, RED),
-            (GOAL_TO + 2, WIDTH - 2, WHITE),
-            (WIDTH - 2, WIDTH, RED),
-        ):
-            out.append(Line("goal line", (x, a), (x, b), c))
-        back = x + sign
-        out += _reentry(x, back, WIDTH - 2, WIDTH)
-        out += _outer(x, sign)
+    for part in line["segments"]:
+        a, b = part["start"], part["end"]
+        z = ground_at(terrain, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        z += 0.03 if line["style"] == "floats" else 0.005
+        color = PALETTE[part["color"]]
+        out.append(Line((a[0], a[1]), (b[0], b[1]), color, z, line))
     return out
 
 
-def _outer(x: float, sign: int) -> list[Line]:
-    """White floats outside the field: every line goes on to the walls of the pool, and
-    a second line runs 1 m behind the goal line, through the back of the goal."""
-    back, wall = x + sign, x + sign * BEHIND
+def lines(terrain: Terrain = DEFAULT) -> list[Line]:
     return [
-        Line("outer line", a, b, WHITE)
-        for a, b in (
-            ((x, 0.0), (wall, 0.0)),
-            ((back, WIDTH), (wall, WIDTH)),
-            ((x, -BESIDE), (x, 0.0)),
-            ((x, WIDTH), (x, WIDTH + BESIDE)),
-            ((back, -BESIDE), (back, GOAL_FROM)),
-            ((back, GOAL_TO), (back, WIDTH - 2)),
-            ((back, WIDTH), (back, WIDTH + BESIDE)),
-        )
+        part
+        for line in terrain["lines"]
+        if not line["forbidden"]
+        for part in _parts(terrain, line)
     ]
-
-
-def _reentry(x: float, back: float, near: float, far: float) -> list[Line]:
-    return [
-        Line("re-entry area", (x, near), (back, near), RED),
-        Line("re-entry area", (back, near), (back, far), RED),
-        Line("re-entry area", (back, far), (x, far), RED),
-    ]
-
-
-def _forbidden() -> list[tuple[str, list[Line]]]:
-    """What Gemini likes to add: a second re-entry area on the table side, and red
-    floats past the corners of the field (they are white there)."""
-    out = [
-        ("re-entry area (table side)", _reentry(0.0, -1.0, 2.0, 0.0)),
-        ("re-entry area (table side)", _reentry(LENGTH, LENGTH + 1, 2.0, 0.0)),
-    ]
-    for y in (0.0, WIDTH):
-        for a, b in ((-1.5, -4.5), (LENGTH + 1.5, LENGTH + 4.5)):
-            out.append(("line past the corner", [Line("", (a, y), (b, y), RED)]))
-    return out
 
 
 # --- drawing -----------------------------------------------------------------
@@ -234,6 +206,7 @@ def _forbidden() -> list[tuple[str, list[Line]]]:
 class _Scene:
     def __init__(self, view: View, size: tuple[int, int]) -> None:
         self.cam = Camera(view, size)
+        self.terrain = view.terrain
         self.unit = size[0] / SIZE[0]
         self.image = Image.new("RGB", size, "#e4e8ea")
         self.draw = ImageDraw.Draw(self.image)
@@ -288,14 +261,19 @@ class _Scene:
         self.draw.line([p[:2], q[:2]], fill=INK, width=w + self.px(6))
         self.draw.line([p[:2], q[:2]], fill=fill, width=w)
 
-    def box(self, x: tuple, y: tuple, z: tuple, side: str, top: str) -> None:
+    def thread(self, a: Vec, b: Vec) -> None:
+        if min(self.cam.depth(a), self.cam.depth(b)) < 0.1:
+            return
+        ends = [self.cam.project(a)[:2], self.cam.project(b)[:2]]
+        self.draw.line(ends, fill="#f4f8fa", width=self.px(2))
+
+    def box(self, at: At, x: tuple, y: tuple, z: tuple, side: str, top: str) -> None:
+        """`at`: from the axes of an object (along, ahead) to the terrain's."""
         (x0, x1), (y0, y1), (z0, z1) = x, y, z
-        faces = [
-            [(x0, y0), (x1, y0)],
-            [(x0, y0), (x0, y1)],
-            [(x1, y0), (x1, y1)],
-            [(x0, y1), (x1, y1)],
-        ]
+        nw, ne, sw, se = (
+            at(*c, 0)[:2] for c in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))
+        )
+        faces = [[nw, ne], [nw, sw], [ne, se], [sw, se]]
         faces.sort(
             key=lambda f: (
                 -self.cam.depth(((f[0][0] + f[1][0]) / 2, (f[0][1] + f[1][1]) / 2, z0))
@@ -305,19 +283,21 @@ class _Scene:
             self.poly(
                 [(ax, ay, z0), (bx, by, z0), (bx, by, z1), (ax, ay, z1)], side, INK
             )
-        self.poly([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], top, INK)
+        self.poly([(*c, z1) for c in (nw, ne, se, sw)], top, INK)
 
 
-def _hall(s: _Scene, split: bool) -> None:
-    west, east, north, south, top = -14.0, 39.0, -12.0, 34.0, 9.0
+def _hall(s: _Scene, view: View) -> None:
+    t = view.terrain
+    (west, north), (east, south) = t["hall"]["low"], t["hall"]["high"]
+    deck, top = t["ground"]["z"], t["hall"]["height"]
     s.poly(
         [
-            (west, north, DECK),
-            (east, north, DECK),
-            (east, south, DECK),
-            (west, south, DECK),
+            (west, north, deck),
+            (east, north, deck),
+            (east, south, deck),
+            (west, south, deck),
         ],
-        "#d9cfbd",
+        t["ground"]["color"],
     )
     for a, b, color in (
         ((west, north), (east, north), "#cfdbe0"),
@@ -325,159 +305,285 @@ def _hall(s: _Scene, split: bool) -> None:
         ((west, north), (west, south), "#c3d2d9"),
         ((east, north), (east, south), "#c3d2d9"),
     ):
-        s.poly([(*a, DECK), (*b, DECK), (*b, top), (*a, top)], color)
-    x0, x1, y0, y1 = -BEHIND, LENGTH + BEHIND, -BESIDE, WIDTH + BESIDE
+        if top > deck:
+            s.poly([(*a, deck), (*b, deck), (*b, top), (*a, top)], color)
+    if t["pool"]:
+        _pool(s, t["pool"], deck, view.split)
+    for zone in t["zones"]:
+        (x0, y0), (x1, y1) = zone["low"], zone["high"]
+        z = ground_at(t, (x0 + x1) / 2, (y0 + y1) / 2)
+        s.poly(
+            [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], zone["color"], None
+        )
+
+
+def _pool(s: _Scene, pool: dict[str, Any], deck: float, split: bool) -> None:
+    (x0, y0), (x1, y1), deep = pool["low"], pool["high"], pool["depth"]
     corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     if not split:
-        s.poly([(*c, DECK) for c in corners], "#8fb9c4")
+        s.poly([(*c, deck) for c in corners], "#8fb9c4")
         s.poly([(*c, 0) for c in corners], "#35b5d6", "#1f6f8b")
         return
-    # Half under water: the pool's walls and its floor, 1.80 m down.
-    s.poly([(*c, -DEPTH) for c in corners], "#7fc4d6", "#1f6f8b")
+    # Half under water: the pool's walls and its floor.
+    s.poly([(*c, -deep) for c in corners], "#7fc4d6", "#1f6f8b")
     for i, c in enumerate(corners):
         d = corners[i - 1]
-        s.poly([(*d, -DEPTH), (*c, -DEPTH), (*c, 0), (*d, 0)], "#58b2cb", "#1f6f8b")
-        s.poly([(*d, 0), (*c, 0), (*c, DECK), (*d, DECK)], "#e9e2d3", INK)
+        s.poly([(*d, -deep), (*c, -deep), (*c, 0), (*d, 0)], "#58b2cb", "#1f6f8b")
+        s.poly([(*d, 0), (*c, 0), (*c, deck), (*d, deck)], "#e9e2d3", INK)
 
 
-def _goal(s: _Scene, x: float, sign: int) -> None:
-    a, b, back = GOAL_FROM, GOAL_TO, x + sign * GOAL_DEPTH
-    front = [(x, a, GOAL_HEIGHT), (x, b, GOAL_HEIGHT)]
-    rear = [(back, a, 0.05), (back, b, 0.05)]
-    for i in range(1, 16):
-        t = i / 16
+def _stripe(s: _Scene, line: Line) -> None:
+    """Paint on the ground."""
+    (ax, ay, z), (bx, by, _) = line.at(0), line.at(1)
+    k = line.width / 2 / line.length
+    dx, dy = -(by - ay) * k, (bx - ax) * k
+    s.poly(
+        [
+            (ax + dx, ay + dy, z),
+            (bx + dx, by + dy, z),
+            (bx - dx, by - dy, z),
+            (ax - dx, ay - dy, z),
+        ],
+        line.color,
+    )
+
+
+# --- the objects ---
+
+
+def _turn(angle: float) -> tuple[float, float]:
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    return (0.0 if abs(c) < 1e-9 else c, 0.0 if abs(s) < 1e-9 else s)
+
+
+class _Item:
+    """An object of the terrain and its own axes: `ahead` where it looks, `along` its
+    width."""
+
+    def __init__(self, scene: _Scene, item: dict[str, Any], ghosts: bool) -> None:
+        self.s, self.ghosts = scene, ghosts
+        self.x, self.y = item["x"], item["y"]
+        self.width, self.depth = item["width"], item["depth"]
+        self.height, self.seats = item["height"], item["seats"]
+        self.color = item["color"]
+        self.base = ground_at(scene.terrain, self.x, self.y)
+        self.ahead = fx, fy = _turn(item["angle"])
+        self.along = (-fy, fx) if fx > 0 or (fx == 0 and fy < 0) else (fy, -fx)
+
+    def at(self, along: float, ahead: float, z: float) -> Vec:
+        return (
+            self.x + along * self.along[0] + ahead * self.ahead[0],
+            self.y + along * self.along[1] + ahead * self.ahead[1],
+            z,
+        )
+
+    def later(self, paint: Callable[[], None], ahead: float = 0) -> None:
+        self.s.later(self.at(0, ahead, 0), paint)
+
+
+def _lighter(color: str) -> str:
+    if color == "#2d5fa6":  # the officials' table, as it always was
+        return "#4377c0"
+    return "#" + "".join(
+        f"{min(255, int(color[i : i + 2], 16) + 26):02x}" for i in (1, 3, 5)
+    )
+
+
+def _darker(color: str) -> str:
+    if color == "#b98a58":  # the wood of the benches
+        return "#9c6b3f"
+    return "#" + "".join(
+        f"{int(int(color[i : i + 2], 16) * 0.8):02x}" for i in (1, 3, 5)
+    )
+
+
+def _goal(o: _Item) -> None:
+    """Looks at the field; its net hangs behind it."""
+    if o.s.cam.depth(o.at(0, -1, 0)) <= 1.5:
+        return
+    s, half, base, top = o.s, o.width / 2, o.base, o.base + o.height
+    front = [o.at(-half, 0, top), o.at(half, 0, top)]
+    rear = [o.at(-half, -o.depth, base + 0.05), o.at(half, -o.depth, base + 0.05)]
+
+    def goal() -> None:
+        for i in range(1, 16):
+            t = i / 16
+            for p, q in (
+                (_between(front[0], front[1], t), _between(rear[0], rear[1], t)),
+                (_between(front[0], rear[0], t), _between(front[1], rear[1], t)),
+            ):
+                s.thread(p, q)
         for p, q in (
-            (_between(front[0], front[1], t), _between(rear[0], rear[1], t)),
-            (_between(front[0], rear[0], t), _between(front[1], rear[1], t)),
+            (rear[0], rear[1]),
+            (o.at(-half, 0, base + 0.05), rear[0]),
+            (o.at(half, 0, base + 0.05), rear[1]),
+            (front[0], rear[0]),
+            (front[1], rear[1]),
+            (o.at(-half, 0, base), front[0]),
+            (o.at(half, 0, base), front[1]),
+            (front[0], front[1]),
         ):
-            s.draw.line(
-                [s.cam.project(p)[:2], s.cam.project(q)[:2]],
-                fill="#f4f8fa",
-                width=s.px(2),
+            s.bar(p, q, 0.08, o.color)
+
+    o.later(goal)
+
+
+def _cone(o: _Item) -> None:
+    f, s, half = o.s.cam.forward, o.s, o.width / 2
+
+    def cone() -> None:
+        dx, dy = -f[1] * half, f[0] * half
+        s.poly(
+            [
+                (o.x - dx, o.y - dy, o.base),
+                (o.x + dx, o.y + dy, o.base),
+                (o.x, o.y, o.base + o.height),
+            ],
+            o.color,
+            INK,
+        )
+
+    s.later((o.x, o.y, o.base), cone)
+
+
+def _table(o: _Item) -> None:
+    """The people behind it look ahead, one of them at a laptop."""
+    s, base, top = o.s, o.base, o.base + o.height
+    places = [(i - (o.seats - 1) / 2) * 1.4 for i in range(o.seats)]
+    seat = -o.depth / 2 - 0.6
+    for at in places:
+
+        def person(at: float = at) -> None:
+            chair = (base, base + 0.95)
+            s.box(
+                o.at,
+                (at - 0.22, at + 0.22),
+                (seat - 0.2, seat + 0.2),
+                chair,
+                "#8a5a34",
+                "#a06a3f",
             )
-    for p, q in (
-        (rear[0], rear[1]),
-        ((x, a, 0.05), rear[0]),
-        ((x, b, 0.05), rear[1]),
-        (front[0], rear[0]),
-        (front[1], rear[1]),
-        ((x, a, 0.0), front[0]),
-        ((x, b, 0.0), front[1]),
-        (front[0], front[1]),
-    ):
-        s.bar(p, q, 0.08, WHITE)
+            back = seat + 0.15
+            s.bar(
+                o.at(at, back, base + 0.5), o.at(at, back, base + 1.05), 0.4, "#f4f6f7"
+            )
+            s.ball(o.at(at, back, base + 1.28), 0.13, "#d9a47c")
 
-
-def _markers(s: _Scene) -> None:
-    f = s.cam.forward
-    for y in (-1.6, WIDTH + 1.6):
-        for x, color in (
-            (0, WHITE),
-            (2, RED),
-            (5, RED),
-            (6, YELLOW),
-            (12.5, WHITE),
-            (19, YELLOW),
-            (20, RED),
-            (23, RED),
-            (25, WHITE),
-        ):
-
-            def cone(x: float = x, y: float = y, color: str = color) -> None:
-                dx, dy = -f[1] * 0.15, f[0] * 0.15
-                s.poly(
-                    [(x - dx, y - dy, DECK), (x + dx, y + dy, DECK), (x, y, 0.65)],
-                    color,
-                    INK,
-                )
-
-            s.later((x, y, DECK), cone)
-
-
-def _table(s: _Scene) -> None:
-    """Four officials facing the water, one of them at a laptop."""
-    for x in (10.4, 11.8, 13.2, 14.6):
-
-        def official(x: float = x) -> None:
-            chair = (DECK, DECK + 0.95)
-            s.box((x - 0.22, x + 0.22), (-5.2, -4.8), chair, "#8a5a34", "#a06a3f")
-            s.bar((x, -4.85, DECK + 0.5), (x, -4.85, DECK + 1.05), 0.4, "#f4f6f7")
-            s.ball((x, -4.85, DECK + 1.28), 0.13, "#d9a47c")
-
-        s.later((x, -5.0, 0), official)
+        s.later(o.at(at, seat, 0), person)
 
     def table() -> None:
-        top = DECK + 0.75
-        s.box((9.5, 15.5), (-4.4, -3.6), (DECK, top), "#2d5fa6", "#4377c0")
-        s.box((13.02, 13.38), (-4.1, -4.07), (top, top + 0.24), "#4b5358", "#4b5358")
-
-    s.later((12.5, -4.0, 0), table)
-
-
-def _benches(s: _Scene, ghosts: bool) -> None:
-    k = math.sqrt(0.5)
-    for sign, cx in ((-1, -BENCH_BEHIND), (1, LENGTH + BENCH_BEHIND)):
-
-        def at(along: float, ahead: float, z: float, cx=cx, sign=sign) -> Vec:
-            return (
-                cx - sign * k * (along + ahead),
-                BENCH_Y + k * (along - ahead),
-                z,
+        half, deep = o.width / 2, o.depth / 2
+        s.box(
+            o.at, (-half, half), (-deep, deep), (base, top), o.color, _lighter(o.color)
+        )
+        if places:
+            at = places[len(places) // 2]
+            screen = (top, top + 0.24)
+            s.box(
+                o.at,
+                (at - 0.18, at + 0.18),
+                (-0.1, -0.07),
+                screen,
+                "#4b5358",
+                "#4b5358",
             )
 
-        def bench(at: Any = at) -> None:
-            h, w, top = BENCH_HALF, 0.22, DECK + 0.45
-            for i in (-h + 0.3, h - 0.3):
-                for j in (-0.15, 0.15):
-                    s.bar(at(i, j, DECK), at(i, j, top), 0.05, "#6d4a2a")
-            edge = [at(-h, w, 0), at(h, w, 0), at(h, -w, 0), at(-h, -w, 0)]
-            for i, p in enumerate(edge):
-                q = edge[i - 1]
-                s.poly(
-                    [
-                        (*p[:2], top - 0.08),
-                        (*q[:2], top - 0.08),
-                        (*q[:2], top),
-                        (*p[:2], top),
-                    ],
-                    "#9c6b3f",
-                    INK,
-                )
-            s.poly([(*p[:2], top) for p in edge], "#b98a58", INK)
-
-        def seated(at: Any = at, bench: Any = bench) -> None:
-            bench()
-            for along in (-1.4, -0.7, 0.0, 0.7, 1.4) if ghosts else ():
-                x, y, z = at(along, 0, DECK + 0.45)
-                s.bar((x, y, z), (x, y, z + 0.55), 0.36, GHOST)
-                s.ball((x, y, z + 0.78), 0.13, GHOST)
-
-        s.later((cx, BENCH_Y, 0), seated)
+    o.later(table)
 
 
-#: Where the grey scale figures float.
-_FIGURES = (
-    (1.0, 10.0),
-    (2.5, 14.5),
-    (3.5, 6.5),
-    (5.5, 11.0),
-    (8.5, 15.5),
-    (9.5, 8.0),
-    (13.0, 11.5),
-    (16.5, 6.0),
-    (18.0, 14.0),
-    (21.5, 9.0),
-    (24.0, 10.0),
-)
+def _bench(o: _Item) -> None:
+    s, base, top = o.s, o.base, o.base + o.height
+
+    def bench() -> None:
+        h, w = o.width / 2, o.depth / 2
+        for i in (-h + 0.3, h - 0.3):
+            for j in (-0.15, 0.15):
+                s.bar(o.at(i, j, base), o.at(i, j, top), 0.05, "#6d4a2a")
+        edge = [o.at(-h, w, 0), o.at(h, w, 0), o.at(h, -w, 0), o.at(-h, -w, 0)]
+        for i, p in enumerate(edge):
+            q = edge[i - 1]
+            s.poly(
+                [
+                    (*p[:2], top - 0.08),
+                    (*q[:2], top - 0.08),
+                    (*q[:2], top),
+                    (*p[:2], top),
+                ],
+                _darker(o.color),
+                INK,
+            )
+        s.poly([(*p[:2], top) for p in edge], o.color, INK)
+        for i in range(o.seats) if o.ghosts else ():
+            x, y, z = o.at((i - (o.seats - 1) / 2) * 0.7, 0, top)
+            s.bar((x, y, z), (x, y, z + 0.55), 0.36, GHOST)
+            s.ball((x, y, z + 0.78), 0.13, GHOST)
+
+    o.later(bench)
 
 
-def _figures(s: _Scene, split: bool) -> None:
-    for x, y in _FIGURES:
-        if s.cam.depth((x, y, 0)) < 2.2:
+def _box(o: _Item) -> None:
+    def box() -> None:
+        half, deep = o.width / 2, o.depth / 2
+        o.s.box(
+            o.at,
+            (-half, half),
+            (-deep, deep),
+            (o.base, o.base + o.height),
+            o.color,
+            _lighter(o.color),
+        )
+
+    o.later(box)
+
+
+def _post(o: _Item) -> None:
+    foot, top = o.at(0, 0, o.base), o.at(0, 0, o.base + o.height)
+    o.later(lambda: o.s.bar(foot, top, o.width, o.color))
+
+
+def _net(o: _Item) -> None:
+    """Two posts and a net between them."""
+    s, half, base, top = o.s, o.width / 2, o.base, o.base + o.height
+
+    def net() -> None:
+        columns, rows = min(60, max(2, round(o.width / 0.4))), 5
+        for i in range(1, columns):
+            along = -half + o.width * i / columns
+            s.thread(o.at(along, 0, base), o.at(along, 0, top))
+        for i in range(rows):
+            z = base + o.height * i / rows
+            s.thread(o.at(-half, 0, z), o.at(half, 0, z))
+        for along in (-half, half):
+            s.bar(o.at(along, 0, base), o.at(along, 0, top), 0.08, INK)
+        s.bar(o.at(-half, 0, top), o.at(half, 0, top), 0.06, o.color)
+
+    o.later(net)
+
+
+DRAWN: dict[str, Callable[[_Item], None]] = {
+    "goal": _goal,
+    "bench": _bench,
+    "table": _table,
+    "cone": _cone,
+    "box": _box,
+    "post": _post,
+    "net": _net,
+}
+
+
+def _figures(s: _Scene, view: View) -> None:
+    for x, y in figures(view.terrain):
+        base = ground_at(view.terrain, x, y)
+        if s.cam.depth((x, y, base)) < 2.2:
             continue
+        dry = view.terrain["pool"] is None or base > 0
+
+        def person(x: float = x, y: float = y, base: float = base) -> None:
+            s.bar((x, y, base), (x, y, base + 1.5), 0.4, GHOST)
+            s.ball((x, y, base + 1.66), 0.13, GHOST)
 
         def swimmer(x: float = x, y: float = y) -> None:
-            if split:  # the whole body: 1.90 m, the head out of the water
+            if view.split:  # the whole body: 1.90 m, the head out of the water
                 s.bar((x, y, -0.75), (x, y, -1.5), 0.24, GHOST)
                 s.bar((x, y, -0.05), (x, y, -0.75), 0.42, GHOST)
             px, py, m = s.cam.project((x, y, 0))
@@ -497,31 +603,31 @@ def _figures(s: _Scene, split: bool) -> None:
                 outline=INK,
             )
 
-        s.later((x, y, 0), swimmer)
+        s.later((x, y, base), person if dry else swimmer)
 
 
 def render(view: View, *, ghosts: bool = False, width: int = SIZE[0]) -> Image.Image:
     """The empty field; `ghosts` adds grey figures at the right size (the scale)."""
     size = (width, round(width * SIZE[1] / SIZE[0]))
     s = _Scene(view, size)
-    _hall(s, view.split)
-    for line in lines():
-        n = max(1, round(line.length / 0.17))
+    terrain = view.terrain
+    _hall(s, view)
+    for line in lines(terrain):
+        if line.of["style"] == "paint":
+            _stripe(s, line)
+            continue
+        n = max(1, round(line.length / (line.width + 0.01)))
         for i in range(n):
             p = line.at((i + 0.5) / n)
 
-            def bead(p: Vec = p, color: str = line.color) -> None:
-                s.ball(p, FLOAT_RADIUS, color)
+            def bead(p: Vec = p, line: Line = line) -> None:
+                s.ball(p, line.width / 2, line.color)
 
             s.later(p, bead)
-    for x, sign in ((0.0, -1), (LENGTH, 1)):
-        if s.cam.depth((x + sign, 10, 0)) > 1.5:
-            s.later((x, 10, 0), lambda x=x, sign=sign: _goal(s, x, sign))
-    _markers(s)
-    _table(s)
-    _benches(s, ghosts)
+    for item in terrain["objects"]:
+        DRAWN[item["kind"]](_Item(s, item, ghosts))
     if ghosts:
-        _figures(s, view.split)
+        _figures(s, view)
     return s.finish()
 
 
@@ -533,6 +639,8 @@ def png(image: Image.Image) -> bytes:
 
 # --- checking a generated image ----------------------------------------------
 
+#: Not the name of a line: the whole picture is another one.
+FRAMING = "framing"
 _CHECK_SIZE = (1376, 768)
 MIN_PIXELS = 25
 #: A line is lost when fewer of its points are found (a player may hide some).
@@ -557,6 +665,16 @@ def _color(pixel: tuple[int, int, int]) -> str | None:
     return None
 
 
+def _is(pixel: tuple[int, int, int], color: str) -> bool:
+    if color in (RED, YELLOW, GREEN, WHITE):
+        return _color(pixel) == color
+    h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in pixel))
+    if color == PALETTE["black"]:
+        return v < 0.35
+    low, high = (200, 255) if color == PALETTE["blue"] else (12, 40)
+    return s > 0.45 and low < h * 360 < high
+
+
 def _found(cam: Camera, pixels: Any, line: Line) -> tuple[int, int]:
     """Points of the line found with their colour / points looked at."""
     hits = total = 0
@@ -571,15 +689,18 @@ def _found(cam: Camera, pixels: Any, line: Line) -> tuple[int, int]:
         if cam.depth(p) < 0.5:
             continue
         x, y, scale = cam.project(p)
-        if not (4 < x < cam.w - 4 and 4 < y < cam.h - 4) or scale * 0.16 < 3:
+        if not (4 < x < cam.w - 4 and 4 < y < cam.h - 4) or scale * line.width < 3:
             continue  # out of the frame, or too small to judge
         total += 1
-        hits += any(_color(pixels[q]) == line.color for q in _around(cam, x, y, scale))
+        hits += any(
+            _is(pixels[q], line.color)
+            for q in _around(cam, x, y, scale * line.width * 0.625)
+        )
     return hits, total
 
 
-def _around(cam: Camera, x: float, y: float, scale: float) -> Iterator[tuple[int, int]]:
-    r = max(2, int(scale * 0.1))
+def _around(cam: Camera, x: float, y: float, reach: float) -> Iterator[tuple[int, int]]:
+    r = min(12, max(2, int(reach + 1e-9)))
     for i in range(-r, r + 1):
         for j in range(-r, r + 1):
             yield (
@@ -589,28 +710,31 @@ def _around(cam: Camera, x: float, y: float, scale: float) -> Iterator[tuple[int
 
 
 def missing_lines(view: View, image: Image.Image) -> list[str]:
-    """What is wrong with the field of an image drawn on this view's backdrop:
-    `framing`, or the names of the lines lost (or added). Empty when it is right."""
+    """What is wrong with the lines of an image drawn on this view's backdrop:
+    `FRAMING`, or the names of the lines lost (or added). Empty when it is right."""
     cam = Camera(view, _CHECK_SIZE)
     pixels = image.convert("RGB").resize(_CHECK_SIZE).load()
     hits = total = 0
     wrong: list[str] = []
-    # At the surface every line lies on the horizon: only the goal line can be judged.
-    judged = [ln for ln in lines() if not view.split or ln.name == "goal line"]
-    for line in judged:
+    for line in lines(view.terrain):
+        # At the surface every line lies on the horizon: few can be judged.
+        if not line.of["checked"] or (view.split and not line.of["surface"]):
+            continue
         h, n = _found(cam, pixels, line)
         if n < 4:
             continue
-        if line.name != "outer line":  # backdrops made before them: same field
+        if line.of["framing"]:
             hits, total = hits + h, total + n
         if h / n < FOUND_MIN and line.name not in wrong:
             wrong.append(line.name)
     if total and hits / total < FIELD_MIN:
-        return ["framing"]
-    for name, group in [] if view.split else _forbidden():
-        found = [_found(cam, pixels, line) for line in group]
+        return [FRAMING]
+    for extra in [] if view.split else view.terrain["lines"]:
+        if not extra["forbidden"] or not extra["checked"]:
+            continue
+        found = [_found(cam, pixels, part) for part in _parts(view.terrain, extra)]
         # A side seen end on, or too far, says nothing: the others decide.
         shares = [h / n for h, n in found if n >= 4]
-        if name not in wrong and shares and min(shares) > 0.8:
-            wrong.append(name)
+        if extra["name"] not in wrong and shares and min(shares) > 0.8:
+            wrong.append(extra["name"])
     return wrong

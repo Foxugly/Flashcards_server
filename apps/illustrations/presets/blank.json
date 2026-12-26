@@ -17,5 +17,16 @@
     "image_check_fine": "What a person or an object hides is fine.",
     "scene_check": "",
     "card_check": "1. The answer marked correct is right according to the documents, and no other\n   answer is also right.\n2. The explanation is correct and consistent with the correct answer.\n3. Every article number cited exists in the documents with exactly that numbering\n   and really says what the card claims. Article numbering must be followed\n   strictly: a wrong, approximate or outdated number is a problem.\n4. Each translation says the same thing as the {reference} reference texts."
+  },
+  "terrain": {
+    "locked": false,
+    "size": [20, 10],
+    "hall": {"low": [-8, -8], "high": [28, 18], "height": 6},
+    "ground": {"z": 0, "color": "#d9cfbd"},
+    "pool": null,
+    "zones": [],
+    "lines": [],
+    "objects": [],
+    "figures": []
   }
 }

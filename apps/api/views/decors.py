@@ -15,9 +15,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
-from apps.api.serializers import _file_url
+from apps.api.serializers import TerrainSerializer, _file_url
 from apps.api.views.base import CollectionView
-from apps.illustrations import decors, jobs
+from apps.illustrations import decors, jobs, terrain
 from apps.illustrations.models import Decor, DecorImage
 
 
@@ -69,7 +69,9 @@ class DecorOutSerializer(serializers.Serializer[Any]):
     image_view = DecorViewSerializer(
         source="current.view", default=None, allow_null=True
     )
-    #: The text or the view changed since the validated image was made.
+    #: Its terrain, when it is not the collection's any more.
+    image_terrain = serializers.SerializerMethodField()
+    #: The text, the view or the terrain changed since the validated image was made.
     outdated = serializers.SerializerMethodField()
     cards = serializers.SerializerMethodField()
     images = serializers.SerializerMethodField()
@@ -81,13 +83,15 @@ class DecorOutSerializer(serializers.Serializer[Any]):
         file = obj.current.file if obj.current else None
         return _file_url(self.context.get("request"), file)
 
+    @extend_schema_field(TerrainSerializer(allow_null=True))
+    def get_image_terrain(self, obj: Any) -> dict[str, Any] | None:
+        if obj.current is None:
+            return None
+        shown = obj.current.terrain or terrain.DEFAULT
+        return None if terrain.same(shown, terrain.of(obj.collection)) else shown
+
     def get_outdated(self, obj: Any) -> bool:
-        view = None if obj.base else obj.view
-        return bool(obj.current) and (
-            obj.current.text != obj.prompt
-            or obj.current.view != view
-            or obj.current.base_name != (obj.base.name or "")
-        )
+        return bool(obj.current) and obj.current.outdated()
 
     def get_cards(self, obj: Any) -> int:
         return obj.cards.count()
@@ -266,5 +270,30 @@ class DecorPreviewView(_DecorView):
     def post(self, request: Request, slug: str) -> HttpResponse:
         s = DecorViewSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        data = decors.preview(dict(s.validated_data))
+        data = decors.preview(self.collection, dict(s.validated_data))
+        return HttpResponse(data, content_type="image/jpeg")
+
+
+class TerrainPreviewSerializer(serializers.Serializer[Any]):
+    terrain = TerrainSerializer()
+    #: None: the whole terrain.
+    view = DecorViewSerializer(required=False, allow_null=True)
+
+
+class TerrainPreviewView(_DecorView):
+    content_negotiation_class = _AnyAccept
+
+    @extend_schema(
+        operation_id="terrain_preview",
+        request=TerrainPreviewSerializer,
+        responses={
+            (200, "image/jpeg"): OpenApiResponse(OpenApiTypes.BINARY, "The drawing")
+        },
+        description="A terrain in perspective, while it is being changed.",
+    )
+    def post(self, request: Request, slug: str) -> HttpResponse:
+        s = TerrainPreviewSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        view = s.validated_data.get("view")
+        data = decors.preview(self.collection, view, s.validated_data["terrain"])
         return HttpResponse(data, content_type="image/jpeg")
