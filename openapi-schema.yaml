@@ -2614,6 +2614,10 @@ components:
         decor:
           type: integer
           nullable: true
+        markers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Marker'
         last_check:
           allOf:
           - $ref: '#/components/schemas/CardCheck'
@@ -2669,6 +2673,7 @@ components:
       - languages_complete
       - last_check
       - level
+      - markers
       - number
       - status
       - title
@@ -2767,6 +2772,10 @@ components:
         decor:
           type: integer
           nullable: true
+        markers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Marker'
     CardListItem:
       type: object
       properties:
@@ -3156,6 +3165,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        image_view:
+          allOf:
+          - $ref: '#/components/schemas/DecorView'
+          nullable: true
         outdated:
           type: boolean
           readOnly: true
@@ -3356,6 +3369,18 @@ components:
       - detail
       - kind
       - severity
+    KindEnum:
+      enum:
+      - water
+      - standing
+      - seated
+      - object
+      type: string
+      description: |-
+        * `water` - water
+        * `standing` - standing
+        * `seated` - seated
+        * `object` - object
     LabelText:
       type: object
       properties:
@@ -3407,6 +3432,34 @@ components:
           type: string
         user:
           $ref: '#/components/schemas/User'
+    Marker:
+      type: object
+      description: Somebody or something placed on the decor (`apps.illustrations.markers`).
+      properties:
+        ref:
+          type: string
+          maxLength: 1
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        z:
+          type: number
+          format: double
+        text:
+          type: string
+          maxLength: 300
+      required:
+      - kind
+      - ref
+      - text
+      - x
+      - y
+      - z
     MeResponse:
       type: object
       properties:
@@ -3606,6 +3659,10 @@ components:
         decor:
           type: integer
           nullable: true
+        markers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Marker'
     PatchedCategoryIn:
       type: object
       properties:

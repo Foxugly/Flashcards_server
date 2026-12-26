@@ -98,3 +98,12 @@ Example request to Claude Code:
 - Prompts and reference images are sent to Google: no personal data, no photo of a real player.
 - Model IDs change. If a tier is retired, set `NANO_BANANA_MODEL_FLASH` (or `_PRO`, `_LITE`,
   `_NANO`) in the registration's `env`.
+
+## Repères (qui est où)
+
+Une carte peut porter des repères (`Flashcard.markers`, `apps/illustrations/markers.py`) : une lettre, une
+forme (dans l'eau, debout, assis, objet), une place en mètres sur le terrain et un texte. Gemini reçoit alors le
+décor avec une silhouette rose et une lettre à chaque place, à la bonne taille, à la place des silhouettes
+grises, et la liste `- A (dans l'eau) = …`. Un repère sans texte ou hors du cadre refuse la génération avant
+de payer (`markers_incomplete`). Essai du 26/12 sur WP-001 : deux images sur deux au bon endroit avec les
+repères ; sans, les places changeaient à chaque essai.

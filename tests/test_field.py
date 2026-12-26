@@ -23,7 +23,7 @@ def drawn(view: field.View = CORNER) -> Image.Image:
 
 
 def line(image: Image.Image, a, b, color: str, width: int = 60) -> None:
-    cam = field._Camera(CORNER, image.size)
+    cam = field.Camera(CORNER, image.size)
     ends = [cam.project((*p, 0.03))[:2] for p in (a, b)]
     ImageDraw.Draw(image).line(ends, fill=color, width=width)
 
@@ -61,7 +61,7 @@ def test_white_lines_go_on_to_the_walls_of_the_pool() -> None:
 def test_an_outer_line_gone_is_named_and_is_not_another_field() -> None:
     view = field.View.parse(DECORS[0]["view"])
     image = drawn(view)
-    cam, pen = field._Camera(view, image.size), ImageDraw.Draw(image)
+    cam, pen = field.Camera(view, image.size), ImageDraw.Draw(image)
     for ln in field.lines():
         if ln.name == "outer line":
             ends = [cam.project((*p, 0.03))[:2] for p in (ln.start, ln.end)]
@@ -93,7 +93,7 @@ def test_a_player_may_hide_a_little_of_a_line() -> None:
 def test_lines_added_are_seen() -> None:
     view = field.View.parse(DECORS[0]["view"])
     image = drawn(view)
-    cam, pen = field._Camera(view, image.size), ImageDraw.Draw(image)
+    cam, pen = field.Camera(view, image.size), ImageDraw.Draw(image)
 
     def add(a, b, color: str) -> None:
         pen.line([cam.project((*p, 0.03))[:2] for p in (a, b)], fill=color, width=4)

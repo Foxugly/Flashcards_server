@@ -22,8 +22,8 @@ from apps.cards.services import IMAGE_PROMPT_MAX
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import can_edit
-from apps.illustrations import decors, jobs, prompts, review
-from apps.illustrations.models import CardImage, DecorImage
+from apps.illustrations import decors, field, jobs, markers, prompts, review
+from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
 LOGGER = logging.getLogger(__name__)
@@ -56,12 +56,16 @@ def start_generation(card: Flashcard, actor: Any) -> CardImage:
     """An image of the card's saved scene, on its backdrop when it has one."""
     _require_open(card, actor)
     scene = card.image_prompt
-    if not scene.strip():
-        raise ServiceError("image_scene_missing", "Describe the scene first.")
     decor = card.decor
+    # Without a decor there is nowhere to place them.
+    placed = card.markers if decor is not None else []
+    if not scene.strip() and not placed:
+        raise ServiceError("image_scene_missing", "Describe the scene first.")
     if decor is not None and decor.current is None:
         raise ServiceError("decor_not_ready", "This decor has no validated image yet.")
     version = decor.current if decor is not None else None
+    if version is not None and placed:
+        _check_markers(version, placed)
     collection = card.collection
     return _start(
         CardImage(
@@ -69,10 +73,24 @@ def start_generation(card: Flashcard, actor: Any) -> CardImage:
             origin=CardImage.GENERATED,
             scene=scene,
             decor_image=version,
-            prompt=_scene_prompt(collection, version, scene, []),
+            markers=placed,
+            prompt=_scene_prompt(collection, version, scene, [], placed),
             created_by=actor,
         )
     )
+
+
+def _check_markers(version: DecorImage, placed: list[markers.Marker]) -> None:
+    """Before the image is paid: every marker is explained and in the picture."""
+    if version.view is None:
+        raise ServiceError(
+            "markers_need_view", "Markers need a decor drawn from a viewpoint."
+        )
+    wrong = markers.problems(field.View.parse(version.view), field.SIZE, placed)
+    if wrong:
+        raise ServiceError(
+            "markers_incomplete", f"Not explained or out of frame: {', '.join(wrong)}."
+        )
 
 
 def _scene_prompt(
@@ -80,11 +98,17 @@ def _scene_prompt(
     version: DecorImage | None,
     scene: str,
     problems: list[str],
+    placed: list[markers.Marker],
 ) -> str:
     if version is None:
         return prompts.generation(collection, scene)
     return prompts.on_decor(
-        collection, version.text, scene, problems, scaled=version.view is not None
+        collection,
+        version.text,
+        scene,
+        problems,
+        scaled=version.view is not None,
+        markers=markers.legend(placed),
     )
 
 
@@ -105,6 +129,7 @@ def start_retouch(image: CardImage, actor: Any, *, instruction: str) -> CardImag
             scene=image.scene,
             instruction=instruction,
             decor_image=version,
+            markers=image.markers,
             prompt=prompts.retouch(
                 card.collection, instruction, with_plan=version is None
             ),
@@ -172,15 +197,20 @@ def _draw_on_decor(row: CardImage) -> None:
         content, row.model = _ask(row, jobs.attachment(row.parent.file), None)
         _keep(row, content, _examined(row, content, backdrop[0]))
         return
-    scale = decors.scale_image(version)
-    content, row.model = _ask(row, backdrop, scale)
+    if row.markers and version.view is not None:
+        guide = markers.attachment(version.view, backdrop[0], row.markers)
+    else:
+        guide = decors.scale_image(version)
+    content, row.model = _ask(row, backdrop, guide)
     verdict = _examined(row, content, backdrop[0])
     faults = review.errors(verdict.problems)
     if faults:
         first = (row.prompt, row.model)
-        row.prompt = _scene_prompt(row.card.collection, version, row.scene, faults)
+        row.prompt = _scene_prompt(
+            row.card.collection, version, row.scene, faults, row.markers
+        )
         try:
-            again, row.model = _ask(row, backdrop, scale)
+            again, row.model = _ask(row, backdrop, guide)
         except gemini.GeminiError as exc:
             # The first image is paid and usable: keep it.
             LOGGER.warning("Second try of card image %s: %s", row.pk, exc.code)
@@ -231,6 +261,7 @@ def check_scene(
         if decor
         else "",
         "card": _card_texts(card),
+        **_markers(card, decor),
     }
 
     def usable(answer: dict[str, Any]) -> bool:
@@ -251,6 +282,13 @@ def check_scene(
     }
 
 
+def _markers(card: Flashcard, decor: Decor | None) -> dict[str, Any]:
+    if decor is None or not card.markers:
+        return {}
+    view = decor.current.view if decor.current else decor.view
+    return {"markers": markers.described(view, card.markers)}
+
+
 def _card_texts(card: Flashcard) -> dict[str, str]:
     lang = card.collection.reference_language
     return {
@@ -265,7 +303,12 @@ def adapt_scene(card: Flashcard, actor: Any, *, scene: str, instruction: str) ->
     """The scene rewritten by Claude as the instruction asks; nothing is saved."""
     _require_open(card, actor)
     collection = card.collection
-    data = {"scene": scene, "instruction": instruction, "card": _card_texts(card)}
+    data = {
+        "scene": scene,
+        "instruction": instruction,
+        "card": _card_texts(card),
+        **_markers(card, card.decor),
+    }
 
     def usable(answer: dict[str, Any]) -> bool:
         text = answer.get("scene")
