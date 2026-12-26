@@ -208,6 +208,23 @@ class DecorGenerateView(_DecorView):
         return self.out(request, decor_id, status.HTTP_202_ACCEPTED)
 
 
+class DecorImageItemView(_DecorView):
+    @extend_schema(
+        operation_id="decors_image_delete",
+        responses={200: DecorOutSerializer},
+        description="Deletes this version and its file for good. Without its version "
+        "in service, the decor waits for another one to be validated.",
+    )
+    def delete(
+        self, request: Request, slug: str, decor_id: int, image_id: int
+    ) -> Response:
+        image = self.decor(decor_id).images.filter(pk=image_id).first()
+        if image is None:
+            raise NotFound()
+        decors.delete_image(image, request.user)
+        return self.out(request, decor_id)
+
+
 class DecorValidateView(_DecorView):
     @extend_schema(
         operation_id="decors_validate", request=None, responses=DecorOutSerializer

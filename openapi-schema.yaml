@@ -1678,6 +1678,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/DecorOut'
           description: ''
+  /api/v1/collections/{slug}/decors/{decor_id}/images/{image_id}/:
+    delete:
+      operationId: decors_image_delete
+      description: Deletes this version and its file for good. Without its version
+        in service, the decor waits for another one to be validated.
+      parameters:
+      - in: path
+        name: decor_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: image_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecorOut'
+          description: ''
   /api/v1/collections/{slug}/decors/{decor_id}/images/{image_id}/validate/:
     post:
       operationId: decors_validate

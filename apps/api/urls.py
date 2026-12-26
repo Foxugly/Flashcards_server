@@ -29,6 +29,10 @@ urlpatterns = [
     path(C + "decors/<int:decor_id>/base/", decors.DecorBaseView.as_view()),
     path(C + "decors/<int:decor_id>/generate/", decors.DecorGenerateView.as_view()),
     path(
+        C + "decors/<int:decor_id>/images/<int:image_id>/",
+        decors.DecorImageItemView.as_view(),
+    ),
+    path(
         C + "decors/<int:decor_id>/images/<int:image_id>/validate/",
         decors.DecorValidateView.as_view(),
     ),

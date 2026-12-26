@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.db import connection
@@ -187,6 +188,67 @@ def test_deleting_a_decor_frees_its_cards(env, card, decor) -> None:
     assert card.decor is None
     log = ChangeLog.objects.filter(field="decor", flashcard_id=card.pk).first()
     assert (log.before, log.after) == (pk, None)
+
+
+def test_deleting_a_version_removes_its_file(
+    env, card, decor, django_capture_on_commit_callbacks
+) -> None:
+    _, owner, mod = env
+    current = decor.current
+    other = decors.add_image(decor, owner, SimpleUploadedFile("e.jpg", drawing()))
+    drawn = CardImage.objects.create(card=card, origin="generated", decor_image=other)
+    assert refused(decors.delete_image, other, mod)[0] == "forbidden"
+    with django_capture_on_commit_callbacks(execute=True):
+        decors.delete_image(other, owner)
+        assert default_storage.exists(other.file.name)  # not before the commit
+    assert not default_storage.exists(other.file.name)
+    drawn.refresh_from_db()  # the card keeps its image
+    assert drawn.decor_image is None
+    decor.refresh_from_db()
+    assert decor.current == current and decor.images.get() == current
+    log = ChangeLog.objects.order_by("-id").first()
+    assert (log.object_type, log.object_id, log.field) == ("decor", decor.pk, "images")
+    assert (log.before, log.after) == (other.file.name, None)
+
+
+def test_deleting_the_version_in_service_leaves_the_decor_to_validate(
+    env, card, decor, fake
+) -> None:
+    _, owner, mod = env
+    current = decor.current
+    decors.delete_image(current, owner)
+    decor.refresh_from_db()
+    assert decor.current is None
+    rows = ChangeLog.objects.order_by("-id")[:2]
+    assert {r.field: r.before for r in rows} == {
+        "current": current.pk,
+        "images": current.file.name,
+    }
+    card.refresh_from_db()
+    assert refused(services.start_generation, card, mod)[0] == "decor_not_ready"
+
+
+def test_a_version_at_work_is_not_deleted(env, card, decor) -> None:
+    _, owner, _ = env
+    busy = ("image_running", 409)
+    row = DecorImage.objects.create(decor=decor, state="running")
+    assert refused(decors.delete_image, row, owner) == busy
+    CardImage.objects.create(
+        card=card, origin="generated", state="running", decor_image=decor.current
+    )
+    assert refused(decors.delete_image, decor.current, owner) == busy
+    assert decor.images.count() == 2
+
+
+def test_delete_version_route(env, decor) -> None:
+    _, owner, mod = env
+    path = f"/api/v1/collections/reglement-wp/decors/{decor.pk}/images/"
+    path += f"{decor.current_id}/"
+    assert client_for(mod).delete(path).status_code == 403
+    resp = client_for(owner).delete(path)
+    assert resp.status_code == 200, resp.content
+    assert (resp.json()["image_url"], resp.json()["images"]) == (None, [])
+    assert client_for(owner).delete(path).status_code == 404
 
 
 def test_a_card_only_takes_a_decor_of_its_collection(env, card) -> None:

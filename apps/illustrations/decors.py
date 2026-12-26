@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import io
 import logging
+from functools import partial
 from typing import Any
 
 from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -18,7 +20,7 @@ from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import is_owner
 from apps.illustrations import field, jobs, prompts, review
-from apps.illustrations.models import Decor, DecorImage
+from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
 LOGGER = logging.getLogger(__name__)
@@ -173,6 +175,29 @@ def validate_image(image: DecorImage, actor: Any) -> Decor:
     decor.save()
     rec.flush()
     return decor
+
+
+@transaction.atomic
+def delete_image(image: DecorImage, actor: Any) -> None:
+    """For good: this version and its file. The images drawn on it stay. Without its
+    version in service, a decor waits for another one to be validated."""
+    decor = Decor.objects.select_for_update().get(pk=image.decor_id)
+    _require_owner(actor, decor.collection)
+    drawing = CardImage.objects.filter(decor_image=image, state=CardImage.RUNNING)
+    if image.state == DecorImage.RUNNING or drawing.exists():
+        raise ServiceError("image_running", "An image is still being made.", 409)
+    rec = ChangeRecorder(actor, decor.collection)
+    if decor.current_id == image.pk:
+        rec.field(decor, "current", image.pk, None, object_type="decor")
+        decor.current = None
+        decor.save()
+    name = image.file.name
+    if name:
+        rec.field(decor, "images", name, None, object_type="decor")
+        # After the commit; an error there must not fail a deletion already made.
+        transaction.on_commit(partial(default_storage.delete, name), robust=True)
+    DecorImage.objects.filter(pk=image.pk).delete()
+    rec.flush()
 
 
 @transaction.atomic
