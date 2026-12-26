@@ -8,6 +8,7 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.api.serializers import (
     CategoryInSerializer,
@@ -94,6 +95,25 @@ class CategoryListView(CollectionView):
         fresh = _categories(self.collection).get(pk=category.pk)
         return Response(
             CategoryOutSerializer(fresh).data, status=status.HTTP_201_CREATED
+        )
+
+
+class CategoryTranslateView(CollectionView):
+    owner_writes = True
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_translate"
+
+    @extend_schema(
+        operation_id="categories_translate",
+        request=None,
+        responses=CategoryOutSerializer(many=True),
+        description="Claude translates and saves the names that are missing, from the "
+        "reference language. A name already written is never replaced.",
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        services.translate_categories(self.collection, request.user)
+        return Response(
+            CategoryOutSerializer(_categories(self.collection), many=True).data
         )
 
 

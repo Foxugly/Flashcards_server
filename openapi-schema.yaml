@@ -1367,6 +1367,30 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/categories/translate/:
+    post:
+      operationId: categories_translate
+      description: Claude translates and saves the names that are missing, from the
+        reference language. A name already written is never replaced.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryOut'
+          description: ''
   /api/v1/collections/{slug}/changelog/:
     get:
       operationId: changelog_list

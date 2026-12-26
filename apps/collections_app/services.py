@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 
+from apps.ai.translate import translate_names
 from apps.api_auth.sessions import revoke_refresh_tokens
 from apps.audit.recorder import ChangeRecorder
 from apps.collections_app.errors import ServiceError, forbidden
@@ -23,7 +24,7 @@ from apps.collections_app.models import (
     validate_languages,
 )
 from apps.collections_app.permissions import is_owner
-from apps.collections_app.texts import check_languages, write_texts
+from apps.collections_app.texts import check_languages, texts, write_texts
 
 
 def _require_owner(actor: Any, collection: Collection) -> None:
@@ -279,6 +280,42 @@ def update_category(
         )
     rec.flush()
     return category
+
+
+#: Sent to Claude in one call; the next click takes the following ones.
+TRANSLATE_MAX = 60
+
+
+def _missing_names(category: Category, languages: list[str]) -> list[str]:
+    names = texts(category, ("name",))
+    return [k for k in languages if not (names.get(k, {}).get("name") or "").strip()]
+
+
+def translate_categories(collection: Collection, actor: Any) -> None:
+    """Claude fills the names that are missing; a written name is never replaced."""
+    _require_owner(actor, collection)
+    ref, languages = collection.reference_language, collection.languages
+    todo = [
+        c
+        for c in collection.categories.prefetch_related("translations")
+        if (missing := _missing_names(c, languages)) and ref not in missing
+    ][:TRANSLATE_MAX]
+    if not todo:
+        return
+    known = [
+        {k: v["name"] for k, v in texts(c, ("name",)).items() if v.get("name")}
+        for c in todo
+    ]
+    max_length = Category.translations.field.model._meta.get_field("name").max_length
+    found = translate_names(collection, actor, known, max_length=max_length)
+    # Claude took a few seconds: look again at what is missing.
+    with transaction.atomic():
+        fresh = collection.categories.select_for_update().in_bulk([c.pk for c in todo])
+        for old, names in zip(todo, found, strict=True):
+            category = fresh.get(old.pk)
+            if category and (missing := _missing_names(category, languages)):
+                values = {lang: {"name": names[lang]} for lang in missing}
+                update_category(category, actor, data={"translations": values})
 
 
 @transaction.atomic
