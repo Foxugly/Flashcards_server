@@ -3166,7 +3166,9 @@ components:
           nullable: true
           readOnly: true
         image_view:
-          $ref: '#/components/schemas/DecorView'
+          allOf:
+          - $ref: '#/components/schemas/DecorView'
+          nullable: true
         outdated:
           type: boolean
           readOnly: true
