@@ -1,0 +1,21 @@
+{
+  "texts": {
+    "audience": "learners",
+    "on_decor": "La première image jointe est le décor, déjà terminé et exact. Ajoute seulement les personnages et les objets de la scène. Ce que le décor montre déjà en fait partie : ne l'ajoute pas une seconde fois.",
+    "keep_lines": "Garde exactement le cadrage, la perspective et le tracé de la première image : chaque ligne, sa couleur et chaque objet restent au même endroit, à la même taille. N'ajoute, ne déplace et n'enlève rien du décor. Seule exception : ce que la scène dit déplacé.",
+    "markers": "La seconde image montre le même décor avec des silhouettes roses, chacune portant une lettre. Chaque silhouette donne l'endroit exact et la taille exacte d'une personne ou d'un objet ; la liste dit ce que c'est. Dessine chacun exactement à la place de son repère, à la même taille, et n'ajoute personne d'autre. Les silhouettes roses et leurs lettres sont des repères : n'en dessine aucune trace.",
+    "marked_scene": "Les repères décident des places et du nombre de personnes : si la scène dit autre chose, suis les repères. Une lettre seule dans la scène désigne son repère. Une personne peut cacher une partie d'une ligne ; elle continue derrière elle sans changer. Si la scène décrit un autre cadrage, garde celui du décor.",
+    "scale": "**Échelle, à respecter strictement**\n\nLa seconde image montre le même décor avec des silhouettes grises : elles donnent seulement la taille d'une personne à cet endroit. **Aucune silhouette grise ne fait partie de la scène : n'en dessine aucune, et ne reprends ni leur nombre ni leurs places.** N'agrandis personne pour le rendre plus visible.",
+    "only_the_scene": "Dessine seulement les personnes et les objets que la scène demande. Une personne peut cacher une partie d'une ligne ; elle continue derrière elle sans changer. Si la scène décrit un autre cadrage, garde celui du décor.",
+    "retouch": "Modifie l'image jointe en appliquant uniquement la consigne suivante. Garde tout le reste identique : composition, cadrage, personnages, couleurs, style.",
+    "decor": "L'image jointe est le tracé à l'échelle d'un décor vide. Transforme-la en décor illustré, dans le style demandé.",
+    "decor_empty": "Le décor est vide : aucune personne, aucun texte, aucun objet qui n'est pas sur le tracé.",
+    "plan_generation": "L'image jointe est le plan de référence, à l'échelle. Reprends exactement ses positions, ses proportions et l'ordre de ses couleurs, mais pas son style schématique : dessine une seule scène, en perspective, avec le cadrage et le style demandés. N'ajoute rien que le plan contredit.",
+    "plan_retouch": "La première image jointe est celle à modifier. La seconde est le plan de référence, à l'échelle : ne la dessine pas, sers-t'en seulement pour placer correctement ce que la consigne demande de corriger.",
+    "image_check_look": "Look at every person and object in the illustration, one by one, before you answer: what it is, where it is, what each hand does, whom or what it touches.",
+    "image_check": "- scene: the action, a position, a contact or an absence of contact that the scene asks for is missing or contradicted;\n- people: somebody who should not be there and changes the meaning of the scene;\n- scale: a person or an object clearly too large or too small for its place;\n- body: a limb too many, missing or attached to the wrong person;\n- text: words, arrows, digits that nothing asks for;\n- field: something of the backdrop added, moved or gone.",
+    "image_check_fine": "What a person or an object hides is fine.",
+    "scene_check": "",
+    "card_check": "1. The answer marked correct is right according to the documents, and no other\n   answer is also right.\n2. The explanation is correct and consistent with the correct answer.\n3. Every article number cited exists in the documents with exactly that numbering\n   and really says what the card claims. Article numbering must be followed\n   strictly: a wrong, approximate or outdated number is a problem.\n4. Each translation says the same thing as the {reference} reference texts."
+  }
+}

@@ -21,8 +21,9 @@ from apps.ai import gemini
 from apps.ai.models import AIUsage
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
-from apps.illustrations import decors, field, jobs, prompts, review, services
+from apps.illustrations import decors, field, jobs, review, services
 from apps.illustrations.models import CardImage, Decor, DecorImage
+from apps.illustrations.presets import load as load_preset
 from tests.factories import client_for, make_collection, make_member
 from tests.test_illustrations_services import (  # noqa: F401 - fixtures
     SCENE,
@@ -46,6 +47,8 @@ VIEW = {
 }
 RED_CAP = {"kind": "caps", "severity": "error", "detail": "Un bonnet rouge de trop."}
 NUMBER = {"kind": "caps", "severity": "minor", "detail": "Un numéro non demandé."}
+
+WATER_POLO = load_preset("water-polo")["texts"]
 
 
 def drawing(view: dict[str, float] = VIEW) -> bytes:
@@ -276,7 +279,7 @@ def test_a_scene_is_drawn_on_the_validated_backdrop(
     with decor.current.file.open("rb") as f:
         assert call["image"][0] == f.read()
     assert call["plan"][1] == "image/png"  # the scale figures
-    for text in ("Style BD.", "Le coin.", SCENE, "Pas de texte.", prompts.SCALE):
+    for text in ("Style BD.", "Le coin.", SCENE, "Pas de texte.", WATER_POLO["scale"]):
         assert text in call["prompt"]
     assert "premier essai" not in call["prompt"]
     content = claude.calls[0]["messages"][0]["content"]

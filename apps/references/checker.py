@@ -16,6 +16,7 @@ from apps.ai.usage import recorder
 from apps.cards.models import Flashcard
 from apps.collections_app.permissions import can_edit, is_owner
 from apps.collections_app.texts import texts
+from apps.illustrations.texts import audience, text
 from apps.references.jobs import refresh_connection
 from apps.references.models import CardCheck, CheckRun, ReferenceDocument
 
@@ -30,14 +31,20 @@ ARTICLE = re.compile(
     rf"({NUMBER}(?:[ \t]{{0,3}}(?:,|et|and|en|à|to|-|–)[ \t]{{0,3}}{NUMBER}){{0,20}})",
     re.IGNORECASE,
 )
+
+
 #: In a document, an article is numbered at the start of a line (heading, list
 #: item, `Art. 5`, `WP 21.2`, `Règle 3`); matched line by line, after the line's
 #: Markdown decoration is stripped.
-LINE_ARTICLE = re.compile(
-    r"(?:(?:art(?:icle|ikel)?|rule|r[èe]gle|regel|wp)\.?[ \t]{0,3})?"
-    rf"({NUMBER})(?!\.?\d)",
-    re.IGNORECASE,
-)
+def _line_article(prefix: str) -> re.Pattern[str]:
+    own = f"|{re.escape(prefix)}" if prefix else ""
+    return re.compile(
+        rf"(?:(?:art(?:icle|ikel)?|rule|r[èe]gle|regel{own})\.?[ \t]{{0,3}})?"
+        rf"({NUMBER})(?!\.?\d)",
+        re.IGNORECASE,
+    )
+
+
 LINE_DECORATION = " \t>*_-#"
 
 SCHEMA: dict[str, Any] = {
@@ -74,11 +81,13 @@ def cited_articles(text: str) -> list[str]:
     return list(dict.fromkeys(numbers))
 
 
-def corpus_articles(corpus: str) -> set[str]:
-    """Every article number the documents define or cite (exact strings)."""
+def corpus_articles(corpus: str, prefix: str = "") -> set[str]:
+    """Every article number the documents define or cite (exact strings); `prefix`:
+    what may stand before a number, besides « Art. » and « Rule » (the cards' own)."""
+    numbered = _line_article(prefix)
     found = set(cited_articles(corpus))
     for line in corpus.splitlines():
-        match = LINE_ARTICLE.match(line.lstrip(LINE_DECORATION))
+        match = numbered.match(line.lstrip(LINE_DECORATION))
         if match:
             found.add(match.group(1))
     return found
@@ -93,16 +102,11 @@ def _system(
     collection: Any, documents: list[ReferenceDocument]
 ) -> list[dict[str, Any]]:
     reference = LANGUAGE_NAMES.get(collection.reference_language, "French")
-    rules = f"""You check flashcards used to train water-polo referees against the
+    checks = text(collection, "card_check").replace("{reference}", reference)
+    rules = f"""You check flashcards used to train {audience(collection)} against the
 official reference documents below. For the card in the user message (every
 language it exists in), verify:
-1. The answer marked correct is right according to the documents, and no other
-   answer is also right.
-2. The explanation is correct and consistent with the correct answer.
-3. Every article number cited exists in the documents with exactly that numbering
-   and really says what the card claims. Article numbering must be followed
-   strictly: a wrong, approximate or outdated number is a problem.
-4. Each translation says the same thing as the {reference} reference texts.
+{checks}
 Answer "ok" only when you are certain. If anything is wrong, missing, ambiguous or
 cannot be verified in the documents, answer "doubt" and list each problem: the
 language, the field, the article concerned ("" if none) and the problem, written in
@@ -222,7 +226,9 @@ def _run(run: CheckRun) -> None:
             collection=run.collection, state=ReferenceDocument.READY
         )
     )
-    articles = corpus_articles("\n".join(d.markdown for d in documents))
+    articles = corpus_articles(
+        "\n".join(d.markdown for d in documents), run.collection.code_prefix
+    )
     for card_id in run.card_ids:
         refresh_connection()
         if not CheckRun.objects.filter(pk=run.pk, state=CheckRun.RUNNING).exists():
