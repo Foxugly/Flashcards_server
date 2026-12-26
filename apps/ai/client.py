@@ -54,7 +54,7 @@ def _client(*, background: bool = False, timeout: float | None = None) -> Any:
         )
     return anthropic.Anthropic(
         api_key=settings.ANTHROPIC_API_KEY,
-        timeout=settings.ANTHROPIC_TIMEOUT_SECONDS,
+        timeout=timeout or settings.ANTHROPIC_TIMEOUT_SECONDS,
         # Retries would outlast the worker timeout: the user retries instead.
         max_retries=0,
     )
@@ -105,7 +105,7 @@ def call_json(
 ) -> dict[str, Any]:
     """One Messages call whose answer must match `schema` (and pass `check`).
 
-    `timeout` (background only) bounds a call that a person waits for: one retry.
+    `timeout` bounds a call that a person waits for (in the background: one retry).
     `record(response, outcome)` runs once for every call Anthropic answered: it is
     billed, whatever the outcome."""
     if not settings.ANTHROPIC_API_KEY:

@@ -84,6 +84,7 @@ def bare(low: Corner, high: Corner) -> Terrain:
         "pool": None,
         "zones": [],
         "lines": [],
+        "models": [],
         "objects": [],
         "figures": [],
     }

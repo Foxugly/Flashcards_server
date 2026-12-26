@@ -91,7 +91,7 @@ def field_problems(view: field.View | None, data: bytes) -> list[Problem]:
     ]
 
 
-def _block(data: bytes) -> dict[str, Any]:
+def picture(data: bytes) -> dict[str, Any]:
     with Image.open(io.BytesIO(data)) as image:
         frame = image.convert("RGB")
     frame.thumbnail((_CLAUDE_WIDTH, _CLAUDE_WIDTH))
@@ -127,8 +127,8 @@ def examine(row: CardImage, data: bytes, decor: bytes) -> Verdict:
         answer = call_json(
             system=prompts.check_system(collection),
             user=[
-                _block(decor),
-                _block(data),
+                picture(decor),
+                picture(data),
                 {"type": "text", "text": json.dumps(request, ensure_ascii=False)},
             ],
             schema=check_schema(prompts.problem_kinds(collection)),

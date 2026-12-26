@@ -33,7 +33,9 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   A row `running` for 20 min is marked failed (`interrupted`). `Flashcard.image` stays the only source
   of the displayed image: only `cards.services.use_image` switches it (logged, no file copy).
   **Decors** (`Decor`, `DecorImage`, `decors.py`): empty backdrops drawn by `field.py` from the collection's
-  terrain (`terrain.py`; data in `presets/*.json`, no dimension in the code), validated by the owner; a card with a decor has its scene drawn on
+  terrain (`terrain.py`; data in `presets/*.json`, no dimension nor kind of object in the code: `objects.py`,
+  `curves.py`; older saved terrains go through `terrain_v1.upgraded`; `assist.py`: Claude proposes an object, a marking or a
+  shape from words or a photo, nothing saved), validated by the owner; a card with a decor has its scene drawn on
   it, then checked (`review.py`: lines by code, people by Claude), with one automatic second try.
   Design: `docs/superpowers/specs/2026-12-25-decors-design.md`.
 - `apps/references`: reference documents (a PDF is transcribed to Markdown by Claude, 8 pages

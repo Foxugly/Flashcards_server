@@ -17,6 +17,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from apps.collections_app.errors import ServiceError
+from apps.illustrations import curves, objects
 from apps.illustrations.terrain import (
     DEFAULT,
     Terrain,
@@ -26,15 +27,7 @@ from apps.illustrations.terrain import (
 )
 
 RED, YELLOW, GREEN, WHITE = "#d62828", "#f4c20d", "#2a9d3a", "#ffffff"
-PALETTE = {
-    "red": RED,
-    "yellow": YELLOW,
-    "green": GREEN,
-    "white": WHITE,
-    "blue": "#1f5fc4",
-    "orange": "#ee7a1b",
-    "black": "#1c1c1c",
-}
+BLUE, ORANGE, BLACK = "#1f5fc4", "#ee7a1b", "#1c1c1c"
 INK = "#333333"
 GHOST = "#8d9499"
 
@@ -43,8 +36,6 @@ NEAR = 0.4
 
 Vec = tuple[float, float, float]
 Point = tuple[float, float, float]
-#: From the axes of an object (along, ahead, z) to the terrain's.
-At = Callable[[float, float, float], Vec]
 
 VIEW_KEYS = ("x", "y", "z", "target_x", "target_y", "target_z", "zoom")
 
@@ -159,6 +150,7 @@ class Line:
 
     start: tuple[float, float]
     end: tuple[float, float]
+    bend: float
     color: str
     z: float
     of: dict[str, Any]
@@ -169,25 +161,44 @@ class Line:
 
     @property
     def length(self) -> float:
-        return math.dist(self.start, self.end)
+        return curves.length(self.start, self.end, self.bend)
 
     @property
     def width(self) -> float:
         return self.of["width"]
 
     def at(self, t: float) -> Vec:
-        a, b = self.start, self.end
-        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, self.z)
+        return (*curves.at(self.start, self.end, self.bend, t), self.z)
+
+    def drawn(self, t: float) -> bool:
+        """Not in a gap between two dashes."""
+        dash, gap = self.of["dash"], self.of["gap"]
+        return not gap or (t * self.length) % (dash + gap) <= dash
+
+    def strokes(self) -> list[tuple[float, float]]:
+        """The straight strokes that draw it, from t to t."""
+        long, dash, gap = self.length, self.of["dash"], self.of["gap"]
+        spans = [(0.0, 1.0)]
+        if gap:
+            step = dash + gap
+            starts = [i * step for i in range(math.ceil(long / step - 1e-9))]
+            spans = [(a / long, min(a + dash, long) / long) for a in starts]
+        whole = curves.pieces(self.start, self.end, self.bend)
+        out = []
+        for a, b in spans:
+            n = max(1, math.ceil(whole * (b - a) - 1e-9))
+            out += [(a + (b - a) * i / n, a + (b - a) * (i + 1) / n) for i in range(n)]
+        return out
 
 
 def _parts(terrain: Terrain, line: dict[str, Any]) -> list[Line]:
     out = []
     for part in line["segments"]:
         a, b = part["start"], part["end"]
-        z = ground_at(terrain, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        z = ground_at(terrain, *curves.at(a, b, part["bend"], 0.5))
         z += 0.03 if line["style"] == "floats" else 0.005
-        color = PALETTE[part["color"]]
-        out.append(Line((a[0], a[1]), (b[0], b[1]), color, z, line))
+        ends = (a[0], a[1]), (b[0], b[1])
+        out.append(Line(*ends, part["bend"], part["color"], z, line))
     return out
 
 
@@ -256,34 +267,66 @@ class _Scene:
     def bar(self, a: Vec, b: Vec, thickness: float, fill: str) -> None:
         if min(self.cam.depth(a), self.cam.depth(b)) < NEAR:
             return
+        a, b = _same_way(a, b)
         p, q = self.cam.project(a), self.cam.project(b)
         w = max(1, int((p[2] + q[2]) / 2 * thickness))
         self.draw.line([p[:2], q[:2]], fill=INK, width=w + self.px(6))
         self.draw.line([p[:2], q[:2]], fill=fill, width=w)
 
-    def thread(self, a: Vec, b: Vec) -> None:
+    def thread(self, a: Vec, b: Vec, fill: str) -> None:
         if min(self.cam.depth(a), self.cam.depth(b)) < 0.1:
             return
-        ends = [self.cam.project(a)[:2], self.cam.project(b)[:2]]
-        self.draw.line(ends, fill="#f4f8fa", width=self.px(2))
+        ends = [self.cam.project(p)[:2] for p in _same_way(a, b)]
+        self.draw.line(ends, fill=fill, width=self.px(2))
 
-    def box(self, at: At, x: tuple, y: tuple, z: tuple, side: str, top: str) -> None:
-        """`at`: from the axes of an object (along, ahead) to the terrain's."""
-        (x0, x1), (y0, y1), (z0, z1) = x, y, z
-        nw, ne, sw, se = (
-            at(*c, 0)[:2] for c in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))
-        )
-        faces = [[nw, ne], [nw, sw], [ne, se], [sw, se]]
-        faces.sort(
-            key=lambda f: (
-                -self.cam.depth(((f[0][0] + f[1][0]) / 2, (f[0][1] + f[1][1]) / 2, z0))
-            )
-        )
-        for (ax, ay), (bx, by) in faces:
-            self.poly(
-                [(ax, ay, z0), (bx, by, z0), (bx, by, z1), (ax, ay, z1)], side, INK
-            )
-        self.poly([(*c, z1) for c in (nw, ne, se, sw)], top, INK)
+    def hull(self, points: list[Vec], fill: str, outline: str) -> None:
+        """The silhouette of a round body: what its points enclose."""
+        if min(self.cam.depth(p) for p in points) < NEAR:
+            return
+        ordered = sorted({self.cam.project(p)[:2] for p in points})
+        halves = []
+        for row in (ordered, ordered[::-1]):
+            half: list[tuple[float, float]] = []
+            for p in row:
+                while len(half) > 1 and _left(half[-2], half[-1], p) <= 0:
+                    half.pop()
+                half.append(p)
+            halves += half[:-1]
+        if len(halves) > 2:
+            self.draw.polygon(halves, fill=fill, outline=outline, width=self.px(3))
+
+    def loop(self, points: list[Vec], thickness: float, fill: str) -> None:
+        if min(self.cam.depth(p) for p in points) < NEAR:
+            return
+        spots = [self.cam.project(p) for p in points]
+        w = max(1, int(sum(p[2] for p in spots) / len(spots) * thickness))
+        line = [p[:2] for p in [*spots, spots[0], spots[1]]]
+        self.draw.line(line, fill=INK, width=w + self.px(6), joint="curve")
+        self.draw.line(line, fill=fill, width=w, joint="curve")
+
+    def pane(self, points: list[Vec], fill: str, opacity: float) -> None:
+        if opacity >= 1:
+            self.poly(points, fill, INK)
+            return
+        before = self.image.copy()
+        self.poly(points, fill, INK)
+        mixed = Image.blend(before, self.image, opacity)
+        self.image.paste(mixed)
+        # Its edge stays visible, even on clear glass.
+        for i, p in enumerate(points):
+            if min(self.cam.depth(points[i - 1]), self.cam.depth(p)) >= NEAR:
+                ends = [self.cam.project(q)[:2] for q in (points[i - 1], p)]
+                self.draw.line(ends, fill=INK, width=self.px(4))
+
+
+def _same_way(a: Vec, b: Vec) -> tuple[Vec, Vec]:
+    """The two ends in one order whatever the angle of the object: Pillow does not
+    draw the same pixels both ways."""
+    return (b, a) if a[1] > b[1] + 1e-6 else (a, b)
+
+
+def _left(a: tuple, b: tuple, c: tuple) -> float:
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 
 def _hall(s: _Scene, view: View) -> None:
@@ -310,16 +353,13 @@ def _hall(s: _Scene, view: View) -> None:
     if t["pool"]:
         _pool(s, t["pool"], deck, view.split)
     for zone in t["zones"]:
-        (x0, y0), (x1, y1) = zone["low"], zone["high"]
-        z = ground_at(t, (x0 + x1) / 2, (y0 + y1) / 2)
-        s.poly(
-            [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], zone["color"], None
-        )
+        points = curves.outline(zone["corners"])
+        z = ground_at(t, *curves.middle(points))
+        s.poly([(*p, z) for p in points], zone["color"], None)
 
 
 def _pool(s: _Scene, pool: dict[str, Any], deck: float, split: bool) -> None:
-    (x0, y0), (x1, y1), deep = pool["low"], pool["high"], pool["depth"]
-    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    corners, deep = curves.outline(pool["corners"]), pool["depth"]
     if not split:
         s.poly([(*c, deck) for c in corners], "#8fb9c4")
         s.poly([(*c, 0) for c in corners], "#35b5d6", "#1f6f8b")
@@ -334,241 +374,24 @@ def _pool(s: _Scene, pool: dict[str, Any], deck: float, split: bool) -> None:
 
 def _stripe(s: _Scene, line: Line) -> None:
     """Paint on the ground."""
-    (ax, ay, z), (bx, by, _) = line.at(0), line.at(1)
-    k = line.width / 2 / line.length
-    dx, dy = -(by - ay) * k, (bx - ax) * k
-    s.poly(
-        [
-            (ax + dx, ay + dy, z),
-            (bx + dx, by + dy, z),
-            (bx - dx, by - dy, z),
-            (ax - dx, ay - dy, z),
-        ],
-        line.color,
-    )
+    for a, b in line.strokes():
+        left, right = [], []
+        for t in (a, b):
+            x, y, z = line.at(t)
+            dx, dy = _across(line, t)
+            left.append((x + dx, y + dy, z))
+            right.append((x - dx, y - dy, z))
+        s.poly([left[0], left[1], right[1], right[0]], line.color)
 
 
-# --- the objects ---
-
-
-def _turn(angle: float) -> tuple[float, float]:
-    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-    return (0.0 if abs(c) < 1e-9 else c, 0.0 if abs(s) < 1e-9 else s)
-
-
-class _Item:
-    """An object of the terrain and its own axes: `ahead` where it looks, `along` its
-    width."""
-
-    def __init__(self, scene: _Scene, item: dict[str, Any], ghosts: bool) -> None:
-        self.s, self.ghosts = scene, ghosts
-        self.x, self.y = item["x"], item["y"]
-        self.width, self.depth = item["width"], item["depth"]
-        self.height, self.seats = item["height"], item["seats"]
-        self.color = item["color"]
-        self.base = ground_at(scene.terrain, self.x, self.y)
-        self.ahead = fx, fy = _turn(item["angle"])
-        self.along = (-fy, fx) if fx > 0 or (fx == 0 and fy < 0) else (fy, -fx)
-
-    def at(self, along: float, ahead: float, z: float) -> Vec:
-        return (
-            self.x + along * self.along[0] + ahead * self.ahead[0],
-            self.y + along * self.along[1] + ahead * self.ahead[1],
-            z,
-        )
-
-    def later(self, paint: Callable[[], None], ahead: float = 0) -> None:
-        self.s.later(self.at(0, ahead, 0), paint)
-
-
-def _lighter(color: str) -> str:
-    if color == "#2d5fa6":  # the officials' table, as it always was
-        return "#4377c0"
-    return "#" + "".join(
-        f"{min(255, int(color[i : i + 2], 16) + 26):02x}" for i in (1, 3, 5)
-    )
-
-
-def _darker(color: str) -> str:
-    if color == "#b98a58":  # the wood of the benches
-        return "#9c6b3f"
-    return "#" + "".join(
-        f"{int(int(color[i : i + 2], 16) * 0.8):02x}" for i in (1, 3, 5)
-    )
-
-
-def _goal(o: _Item) -> None:
-    """Looks at the field; its net hangs behind it."""
-    if o.s.cam.depth(o.at(0, -1, 0)) <= 1.5:
-        return
-    s, half, base, top = o.s, o.width / 2, o.base, o.base + o.height
-    front = [o.at(-half, 0, top), o.at(half, 0, top)]
-    rear = [o.at(-half, -o.depth, base + 0.05), o.at(half, -o.depth, base + 0.05)]
-
-    def goal() -> None:
-        for i in range(1, 16):
-            t = i / 16
-            for p, q in (
-                (_between(front[0], front[1], t), _between(rear[0], rear[1], t)),
-                (_between(front[0], rear[0], t), _between(front[1], rear[1], t)),
-            ):
-                s.thread(p, q)
-        for p, q in (
-            (rear[0], rear[1]),
-            (o.at(-half, 0, base + 0.05), rear[0]),
-            (o.at(half, 0, base + 0.05), rear[1]),
-            (front[0], rear[0]),
-            (front[1], rear[1]),
-            (o.at(-half, 0, base), front[0]),
-            (o.at(half, 0, base), front[1]),
-            (front[0], front[1]),
-        ):
-            s.bar(p, q, 0.08, o.color)
-
-    o.later(goal)
-
-
-def _cone(o: _Item) -> None:
-    f, s, half = o.s.cam.forward, o.s, o.width / 2
-
-    def cone() -> None:
-        dx, dy = -f[1] * half, f[0] * half
-        s.poly(
-            [
-                (o.x - dx, o.y - dy, o.base),
-                (o.x + dx, o.y + dy, o.base),
-                (o.x, o.y, o.base + o.height),
-            ],
-            o.color,
-            INK,
-        )
-
-    s.later((o.x, o.y, o.base), cone)
-
-
-def _table(o: _Item) -> None:
-    """The people behind it look ahead, one of them at a laptop."""
-    s, base, top = o.s, o.base, o.base + o.height
-    places = [(i - (o.seats - 1) / 2) * 1.4 for i in range(o.seats)]
-    seat = -o.depth / 2 - 0.6
-    for at in places:
-
-        def person(at: float = at) -> None:
-            chair = (base, base + 0.95)
-            s.box(
-                o.at,
-                (at - 0.22, at + 0.22),
-                (seat - 0.2, seat + 0.2),
-                chair,
-                "#8a5a34",
-                "#a06a3f",
-            )
-            back = seat + 0.15
-            s.bar(
-                o.at(at, back, base + 0.5), o.at(at, back, base + 1.05), 0.4, "#f4f6f7"
-            )
-            s.ball(o.at(at, back, base + 1.28), 0.13, "#d9a47c")
-
-        s.later(o.at(at, seat, 0), person)
-
-    def table() -> None:
-        half, deep = o.width / 2, o.depth / 2
-        s.box(
-            o.at, (-half, half), (-deep, deep), (base, top), o.color, _lighter(o.color)
-        )
-        if places:
-            at = places[len(places) // 2]
-            screen = (top, top + 0.24)
-            s.box(
-                o.at,
-                (at - 0.18, at + 0.18),
-                (-0.1, -0.07),
-                screen,
-                "#4b5358",
-                "#4b5358",
-            )
-
-    o.later(table)
-
-
-def _bench(o: _Item) -> None:
-    s, base, top = o.s, o.base, o.base + o.height
-
-    def bench() -> None:
-        h, w = o.width / 2, o.depth / 2
-        for i in (-h + 0.3, h - 0.3):
-            for j in (-0.15, 0.15):
-                s.bar(o.at(i, j, base), o.at(i, j, top), 0.05, "#6d4a2a")
-        edge = [o.at(-h, w, 0), o.at(h, w, 0), o.at(h, -w, 0), o.at(-h, -w, 0)]
-        for i, p in enumerate(edge):
-            q = edge[i - 1]
-            s.poly(
-                [
-                    (*p[:2], top - 0.08),
-                    (*q[:2], top - 0.08),
-                    (*q[:2], top),
-                    (*p[:2], top),
-                ],
-                _darker(o.color),
-                INK,
-            )
-        s.poly([(*p[:2], top) for p in edge], o.color, INK)
-        for i in range(o.seats) if o.ghosts else ():
-            x, y, z = o.at((i - (o.seats - 1) / 2) * 0.7, 0, top)
-            s.bar((x, y, z), (x, y, z + 0.55), 0.36, GHOST)
-            s.ball((x, y, z + 0.78), 0.13, GHOST)
-
-    o.later(bench)
-
-
-def _box(o: _Item) -> None:
-    def box() -> None:
-        half, deep = o.width / 2, o.depth / 2
-        o.s.box(
-            o.at,
-            (-half, half),
-            (-deep, deep),
-            (o.base, o.base + o.height),
-            o.color,
-            _lighter(o.color),
-        )
-
-    o.later(box)
-
-
-def _post(o: _Item) -> None:
-    foot, top = o.at(0, 0, o.base), o.at(0, 0, o.base + o.height)
-    o.later(lambda: o.s.bar(foot, top, o.width, o.color))
-
-
-def _net(o: _Item) -> None:
-    """Two posts and a net between them."""
-    s, half, base, top = o.s, o.width / 2, o.base, o.base + o.height
-
-    def net() -> None:
-        columns, rows = min(60, max(2, round(o.width / 0.4))), 5
-        for i in range(1, columns):
-            along = -half + o.width * i / columns
-            s.thread(o.at(along, 0, base), o.at(along, 0, top))
-        for i in range(rows):
-            z = base + o.height * i / rows
-            s.thread(o.at(-half, 0, z), o.at(half, 0, z))
-        for along in (-half, half):
-            s.bar(o.at(along, 0, base), o.at(along, 0, top), 0.08, INK)
-        s.bar(o.at(-half, 0, top), o.at(half, 0, top), 0.06, o.color)
-
-    o.later(net)
-
-
-DRAWN: dict[str, Callable[[_Item], None]] = {
-    "goal": _goal,
-    "bench": _bench,
-    "table": _table,
-    "cone": _cone,
-    "box": _box,
-    "post": _post,
-    "net": _net,
-}
+def _across(line: Line, t: float) -> tuple[float, float]:
+    """From the middle of the line to its edge."""
+    if line.bend:
+        (ax, ay, _), (bx, by, _) = line.at(t - 1e-4), line.at(t + 1e-4)
+    else:
+        (ax, ay), (bx, by) = line.start, line.end
+    k = line.width / 2 / math.dist((ax, ay), (bx, by))
+    return -(by - ay) * k, (bx - ax) * k
 
 
 def _figures(s: _Scene, view: View) -> None:
@@ -618,14 +441,18 @@ def render(view: View, *, ghosts: bool = False, width: int = SIZE[0]) -> Image.I
             continue
         n = max(1, round(line.length / (line.width + 0.01)))
         for i in range(n):
+            if not line.drawn((i + 0.5) / n):
+                continue
             p = line.at((i + 0.5) / n)
 
             def bead(p: Vec = p, line: Line = line) -> None:
                 s.ball(p, line.width / 2, line.color)
 
             s.later(p, bead)
+    models = {m["key"]: m for m in terrain["models"]}
     for item in terrain["objects"]:
-        DRAWN[item["kind"]](_Item(s, item, ghosts))
+        base = ground_at(terrain, item["x"], item["y"])
+        objects.place(s, models[item["model"]], item, base, ghosts)
     if ghosts:
         _figures(s, view)
     return s.finish()
@@ -669,16 +496,23 @@ def _is(pixel: tuple[int, int, int], color: str) -> bool:
     if color in (RED, YELLOW, GREEN, WHITE):
         return _color(pixel) == color
     h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in pixel))
-    if color == PALETTE["black"]:
+    if color in (BLUE, ORANGE):
+        low, high = (200, 255) if color == BLUE else (12, 40)
+        return s > 0.45 and low < h * 360 < high
+    r, g, b = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, strong, light = colorsys.rgb_to_hsv(r, g, b)
+    if light < 0.25:
         return v < 0.35
-    low, high = (200, 255) if color == PALETTE["blue"] else (12, 40)
-    return s > 0.45 and low < h * 360 < high
+    if strong < 0.2:
+        return s < 0.25 and abs(v - light) < 0.25
+    apart = abs(h - hue)
+    return s > 0.6 * strong - 0.1 and min(apart, 1 - apart) * 360 < 20
 
 
 def _found(cam: Camera, pixels: Any, line: Line) -> tuple[int, int]:
     """Points of the line found with their colour / points looked at."""
     hits = total = 0
-    ends = [cam.project(line.at(t))[:2] for t in (0, 1)]
+    ends = [cam.project(line.at(t))[:2] for t in ((0, 0.5) if line.bend else (0, 1))]
     if min(cam.depth(line.at(0)), cam.depth(line.at(1))) > 0.5 and (
         math.dist(*ends) < MIN_PIXELS
     ):
@@ -686,7 +520,7 @@ def _found(cam: Camera, pixels: Any, line: Line) -> tuple[int, int]:
     n = max(4, int(line.length / 0.1))
     for i in range(n):
         p = line.at((i + 0.5) / n)
-        if cam.depth(p) < 0.5:
+        if cam.depth(p) < 0.5 or not line.drawn((i + 0.5) / n):
             continue
         x, y, scale = cam.project(p)
         if not (4 < x < cam.w - 4 and 4 < y < cam.h - 4) or scale * line.width < 3:
