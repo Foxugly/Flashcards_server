@@ -175,6 +175,7 @@ class CardListView(CollectionView):
             answers=data.get("answers", []),
             image_prompt=data.get("image_prompt", ""),
             decor=data.get("decor"),
+            markers=data.get("markers"),
         )
         return Response(_detail(request, card.pk), status=status.HTTP_201_CREATED)
 

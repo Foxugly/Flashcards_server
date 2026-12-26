@@ -12,6 +12,8 @@ from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.illustrations import markers
+
 LANG_CODES = [code for code, _ in settings.LANGUAGES]
 
 
@@ -50,6 +52,18 @@ class AnswerInSerializer(serializers.Serializer[dict[str, Any]]):
     translations = _lang_map(AnswerTextSerializer())
 
 
+class MarkerSerializer(serializers.Serializer[Any]):
+    """Somebody or something placed on the decor (`apps.illustrations.markers`)."""
+
+    ref = serializers.CharField(max_length=1)
+    kind = serializers.ChoiceField(choices=list(markers.KINDS))
+    #: Metres on the field; `z`: above the water or the deck.
+    x = serializers.FloatField()
+    y = serializers.FloatField()
+    z = serializers.FloatField()
+    text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
+
+
 class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     category_id = serializers.IntegerField(required=False, allow_null=True)
     level = serializers.IntegerField(required=False)
@@ -61,6 +75,7 @@ class CardInSerializer(serializers.Serializer[dict[str, Any]]):
     )
     #: The backdrop its illustration is drawn on.
     decor = serializers.IntegerField(required=False, allow_null=True)
+    markers = MarkerSerializer(many=True, required=False)
 
 
 class TransitionRequestSerializer(serializers.Serializer[dict[str, Any]]):
@@ -324,6 +339,7 @@ class CardCheckSerializer(serializers.Serializer[Any]):
 class CardDetailSerializer(CardListItemSerializer):
     image_prompt = serializers.CharField()
     decor = serializers.IntegerField(source="decor_id", allow_null=True)
+    markers = MarkerSerializer(many=True)
     last_check = serializers.SerializerMethodField()
     translations = serializers.SerializerMethodField()
     answers = AnswerOutSerializer(many=True)

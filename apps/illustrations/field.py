@@ -117,7 +117,7 @@ def _between(a: Vec, b: Vec, t: float) -> Vec:
     )
 
 
-class _Camera:
+class Camera:
     def __init__(self, view: View, size: tuple[int, int]) -> None:
         self.w, self.h = size
         self.at: Vec = (view.x, view.y, view.z)
@@ -233,7 +233,7 @@ def _forbidden() -> list[tuple[str, list[Line]]]:
 
 class _Scene:
     def __init__(self, view: View, size: tuple[int, int]) -> None:
-        self.cam = _Camera(view, size)
+        self.cam = Camera(view, size)
         self.unit = size[0] / SIZE[0]
         self.image = Image.new("RGB", size, "#e4e8ea")
         self.draw = ImageDraw.Draw(self.image)
@@ -557,7 +557,7 @@ def _color(pixel: tuple[int, int, int]) -> str | None:
     return None
 
 
-def _found(cam: _Camera, pixels: Any, line: Line) -> tuple[int, int]:
+def _found(cam: Camera, pixels: Any, line: Line) -> tuple[int, int]:
     """Points of the line found with their colour / points looked at."""
     hits = total = 0
     ends = [cam.project(line.at(t))[:2] for t in (0, 1)]
@@ -578,9 +578,7 @@ def _found(cam: _Camera, pixels: Any, line: Line) -> tuple[int, int]:
     return hits, total
 
 
-def _around(
-    cam: _Camera, x: float, y: float, scale: float
-) -> Iterator[tuple[int, int]]:
+def _around(cam: Camera, x: float, y: float, scale: float) -> Iterator[tuple[int, int]]:
     r = max(2, int(scale * 0.1))
     for i in range(-r, r + 1):
         for j in range(-r, r + 1):
@@ -593,7 +591,7 @@ def _around(
 def missing_lines(view: View, image: Image.Image) -> list[str]:
     """What is wrong with the field of an image drawn on this view's backdrop:
     `framing`, or the names of the lines lost (or added). Empty when it is right."""
-    cam = _Camera(view, _CHECK_SIZE)
+    cam = Camera(view, _CHECK_SIZE)
     pixels = image.convert("RGB").resize(_CHECK_SIZE).load()
     hits = total = 0
     wrong: list[str] = []

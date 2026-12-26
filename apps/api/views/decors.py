@@ -65,6 +65,8 @@ class DecorOutSerializer(serializers.Serializer[Any]):
     base_url = serializers.SerializerMethodField()
     #: The validated image; None: the decor cannot be used yet.
     image_url = serializers.SerializerMethodField()
+    #: The camera of that image: markers are placed on it (None: impossible).
+    image_view = DecorViewSerializer(source="current.view", default=None)
     #: The text or the view changed since the validated image was made.
     outdated = serializers.SerializerMethodField()
     cards = serializers.SerializerMethodField()

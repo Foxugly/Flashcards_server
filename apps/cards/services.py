@@ -32,6 +32,7 @@ from apps.collections_app.models import (
 from apps.collections_app.permissions import can_edit, is_owner
 from apps.collections_app.texts import check_languages, texts, write_texts
 from apps.collections_app.workflow import can_take, initial_status
+from apps.illustrations.markers import parse as parse_markers
 from apps.illustrations.models import CardImage, Decor
 
 __all__ = [
@@ -148,6 +149,7 @@ def _card_snapshot(card: Flashcard) -> dict[str, Any]:
         "level": card.level,
         "image_prompt": card.image_prompt,
         "decor": card.decor_id,
+        "markers": card.markers,
         "status": card.status.key,
         "active": card.active,
         "translations": texts(card, CARD_TEXT_FIELDS),
@@ -285,6 +287,7 @@ def create_card(
     number: int | None = None,
     image_prompt: str = "",
     decor: Any = None,
+    markers: Any = None,
 ) -> Flashcard:
     """`number`: owner only (an import keeps its ids); otherwise last_number + 1."""
     _require_editor(actor, collection)
@@ -300,6 +303,7 @@ def create_card(
         code=format_code(collection, number),
         image_prompt=image_prompt,
         decor=_decor(collection, decor),
+        markers=parse_markers(markers or []),
         category=_category(collection, category_id),
         level=_check_level(collection, level),
         status=initial_status(collection),
@@ -333,6 +337,7 @@ def clone_card(card: Flashcard, actor: Any) -> Flashcard:
         code=format_code(collection, number),
         image_prompt=src.image_prompt,
         decor_id=src.decor_id,
+        markers=src.markers,
         category_id=src.category_id,
         level=src.level,
         status=initial_status(collection),
@@ -416,6 +421,17 @@ def update_card(card: Flashcard, actor: Any, *, data: dict[str, Any]) -> Flashca
             flashcard=fresh,
         )
         fresh.decor = decor
+    if "markers" in data:
+        markers = parse_markers(data["markers"])
+        rec.field(
+            fresh,
+            "markers",
+            fresh.markers,
+            markers,
+            object_type="flashcard",
+            flashcard=fresh,
+        )
+        fresh.markers = markers
     if "level" in data:
         level = _check_level(collection, data["level"])
         rec.field(

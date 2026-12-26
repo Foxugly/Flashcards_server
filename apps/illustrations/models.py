@@ -136,6 +136,10 @@ class CardImage(models.Model):
     decor_image = models.ForeignKey(
         DecorImage, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
+    #: The card's markers when it was made.
+    markers = models.JSONField(
+        default=list, blank=True, db_default=Value([], models.JSONField())
+    )
     #: The automatic check: "" = not checked, ok, or doubt (see `problems`).
     #: `db_default`: the previous release still inserts rows during a deploy.
     review = models.CharField(

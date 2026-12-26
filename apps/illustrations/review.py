@@ -17,7 +17,7 @@ from rest_framework.exceptions import APIException
 
 from apps.ai.client import call_json
 from apps.ai.usage import recorder
-from apps.illustrations import field, prompts
+from apps.illustrations import field, markers, prompts
 from apps.illustrations.models import CardImage
 
 LOGGER = logging.getLogger(__name__)
@@ -119,7 +119,9 @@ def examine(row: CardImage, data: bytes, decor: bytes) -> Verdict:
     known = field_problems(version.view, decor)
     problems = [p for p in field_problems(version.view, data) if p not in known]
     collection = row.card.collection
-    request = {"scene": row.scene, "decor": version.text}
+    request: dict[str, Any] = {"scene": row.scene, "decor": version.text}
+    if row.markers:
+        request["markers"] = markers.described(version.view, row.markers)
     if row.instruction:
         request["change_asked"] = row.instruction
     try:

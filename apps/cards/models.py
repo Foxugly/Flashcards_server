@@ -8,7 +8,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import Q, Value
 from parler.models import TranslatableModel, TranslatedFields
 
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
@@ -53,6 +53,11 @@ class Flashcard(TranslatableModel):
         null=True,
         blank=True,
         related_name="cards",
+    )
+    #: Who and what is where on the decor (`illustrations.markers`).
+    #: `db_default`: the previous release still inserts rows during a deploy.
+    markers = models.JSONField(
+        default=list, blank=True, db_default=Value([], models.JSONField())
     )
     status = models.ForeignKey(
         "collections_app.CardStatus", on_delete=models.PROTECT, related_name="cards"
