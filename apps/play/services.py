@@ -18,7 +18,7 @@ from apps.cards.models import Answer, Flashcard
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import can_edit
-from apps.play.models import Game, GameAnswer
+from apps.play.models import CardMark, Game, GameAnswer
 
 HISTORY = 10
 
@@ -81,6 +81,25 @@ def history(collection: Collection, user: Any) -> list[Game]:
     if not user.is_authenticated:
         return []
     return list(_scored(user).filter(collection=collection)[:HISTORY])
+
+
+def marked(collection: Collection, user: Any, *, drafts: bool) -> list[str]:
+    if not user.is_authenticated:
+        return []
+    marks = CardMark.objects.filter(user=user, card=OuterRef("pk"))
+    cards = playable(collection, drafts=drafts).filter(Exists(marks))
+    return list(cards.values_list("code", flat=True))
+
+
+def set_mark(request: Request, collection: Collection, code: str, *, on: bool) -> None:
+    drafts = can_preview(request, collection)
+    card = playable(collection, drafts=drafts).filter(code=code).first()
+    if card is None:
+        raise Http404
+    if on:
+        CardMark.objects.get_or_create(user=request.user, card=card)
+    else:
+        CardMark.objects.filter(user=request.user, card=card).delete()
 
 
 def _scored(user: Any) -> QuerySet[Game]:

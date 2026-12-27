@@ -44,3 +44,23 @@ class GameAnswer(models.Model):
 
     def __str__(self) -> str:
         return f"{self.card_id} in game {self.game_id}"
+
+
+class CardMark(models.Model):
+    """A question an account wants to see again."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    card = models.ForeignKey(
+        "cards.Flashcard", on_delete=models.CASCADE, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "card"], name="mark_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.card_id} marked by {self.user_id}"

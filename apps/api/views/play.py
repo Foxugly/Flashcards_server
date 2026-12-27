@@ -7,7 +7,7 @@ from typing import Any
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
@@ -62,6 +62,8 @@ class PlayOverviewSerializer(PlayedSerializer):
     groups = PlayGroupSerializer(many=True)
     #: The account's last games here ([] without account).
     games = PlayGameSerializer(many=True)
+    #: The codes of the questions the account marked ([] without account).
+    marked = serializers.ListField(child=serializers.CharField())
 
 
 class PlayStartSerializer(serializers.Serializer[Any]):
@@ -152,6 +154,7 @@ class PlayView(_PlayView):
             ],
             "groups": services.groups(c, drafts=preview),
             "games": services.history(c, request.user),
+            "marked": services.marked(c, request.user, drafts=preview),
         }
         return Response(PlayOverviewSerializer(data).data)
 
@@ -185,6 +188,22 @@ class PlayAnswersView(_PlayView):
         result = services.answer(request, self.collection, s.validated_data)
         card = result.pop("card")
         return Response({**result, "explanation": translated(card, "explanation")})
+
+
+class PlayMarkView(_PlayView):
+    """A question to see again; a guest's marks stay on the device."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="play_mark", request=None, responses={204: None})
+    def put(self, request: Request, slug: str, code: str) -> Response:
+        services.set_mark(request, self.collection, code, on=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(operation_id="play_unmark", responses={204: None})
+    def delete(self, request: Request, slug: str, code: str) -> Response:
+        services.set_mark(request, self.collection, code, on=False)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def _card(request: Request, card: Any) -> dict[str, Any]:
