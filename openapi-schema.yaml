@@ -585,6 +585,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/CollectionOut'
           description: ''
+  /api/v1/collections/{slug}/bulk/transition/:
+    post:
+      operationId: cards_transition_many
+      description: Moves each card that may go to this status; says why for the others.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTransitionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BulkTransitionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BulkTransitionRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkTransitionResponse'
+          description: ''
   /api/v1/collections/{slug}/cards/:
     get:
       operationId: cards_list
@@ -624,6 +657,18 @@ paths:
           items:
             type: boolean
         description: Both values = no filter.
+      - in: query
+        name: illustration
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - done
+            - review
+            - todo
+        description: todo (nothing but the deck's drawing), review (a generated image
+          waits for a choice) or done; repeat (OR).
       - in: query
         name: level
         schema:
@@ -1999,6 +2044,82 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/collections/{slug}/illustrations/:
+    get:
+      operationId: illustrations_overview
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Illustrations'
+          description: ''
+    post:
+      operationId: illustrations_start
+      description: 'Owner: draws the saved scene of each card in the background. A
+        scene that contradicts its context is held. No card changes its image.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Illustrations'
+          description: ''
+  /api/v1/collections/{slug}/illustrations/stop/:
+    post:
+      operationId: illustrations_stop
+      description: 'Owner: the images being drawn are finished, no other is started.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Illustrations'
+          description: ''
   /api/v1/collections/{slug}/image-plan/:
     post:
       operationId: collections_image_plan_upload
@@ -2719,6 +2840,83 @@ components:
       - model
       - note
       - shape
+    BatchProblem:
+      type: object
+      properties:
+        code:
+          type: string
+        state:
+          $ref: '#/components/schemas/BatchProblemStateEnum'
+        error:
+          type: string
+        details:
+          type: array
+          items:
+            type: string
+      required:
+      - code
+      - details
+      - error
+      - state
+    BatchProblemStateEnum:
+      enum:
+      - held
+      - failed
+      type: string
+      description: |-
+        * `held` - held
+        * `failed` - failed
+    BatchRequest:
+      type: object
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+          maxItems: 100
+          minItems: 1
+      required:
+      - codes
+    BulkRefused:
+      type: object
+      properties:
+        code:
+          type: string
+        error:
+          type: string
+      required:
+      - code
+      - error
+    BulkTransitionRequest:
+      type: object
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+          maxItems: 500
+          minItems: 1
+        to:
+          type: string
+      required:
+      - codes
+      - to
+    BulkTransitionResponse:
+      type: object
+      properties:
+        moved:
+          type: array
+          items:
+            type: string
+        refused:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkRefused'
+      required:
+      - moved
+      - refused
     CardCheck:
       type: object
       properties:
@@ -2783,14 +2981,22 @@ components:
           type: string
           readOnly: true
           nullable: true
+        illustration:
+          allOf:
+          - $ref: '#/components/schemas/IllustrationEnum'
+          readOnly: true
+        decor:
+          type: integer
+          nullable: true
+        thumb_url:
+          type: string
+          nullable: true
+          readOnly: true
         updated_at:
           type: string
           format: date-time
         image_prompt:
           type: string
-        decor:
-          type: integer
-          nullable: true
         markers:
           type: array
           items:
@@ -2845,6 +3051,7 @@ components:
       - decor
       - has_image
       - id
+      - illustration
       - image_prompt
       - image_url
       - languages_complete
@@ -2853,6 +3060,7 @@ components:
       - markers
       - number
       - status
+      - thumb_url
       - title
       - translations
       - updated_at
@@ -2994,6 +3202,17 @@ components:
           type: string
           readOnly: true
           nullable: true
+        illustration:
+          allOf:
+          - $ref: '#/components/schemas/IllustrationEnum'
+          readOnly: true
+        decor:
+          type: integer
+          nullable: true
+        thumb_url:
+          type: string
+          nullable: true
+          readOnly: true
         updated_at:
           type: string
           format: date-time
@@ -3004,12 +3223,15 @@ components:
       - check
       - code
       - correct_answers
+      - decor
       - has_image
       - id
+      - illustration
       - languages_complete
       - level
       - number
       - status
+      - thumb_url
       - title
       - updated_at
     CardText:
@@ -3581,6 +3803,96 @@ components:
       required:
       - code
       - detail
+    IllustrationCounts:
+      type: object
+      properties:
+        todo:
+          type: integer
+        review:
+          type: integer
+        done:
+          type: integer
+      required:
+      - done
+      - review
+      - todo
+    IllustrationEnum:
+      enum:
+      - todo
+      - review
+      - done
+      type: string
+      description: |-
+        * `todo` - todo
+        * `review` - review
+        * `done` - done
+    Illustrations:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/IllustrationCounts'
+        batch:
+          allOf:
+          - $ref: '#/components/schemas/ImageBatch'
+          nullable: true
+        card_cost_usd:
+          type: array
+          items:
+            type: number
+            format: double
+      required:
+      - batch
+      - card_cost_usd
+      - counts
+    ImageBatch:
+      type: object
+      properties:
+        id:
+          type: integer
+        state:
+          $ref: '#/components/schemas/ImageBatchStateEnum'
+        total:
+          type: integer
+          readOnly: true
+        finished:
+          type: integer
+          readOnly: true
+        drawn:
+          type: integer
+          readOnly: true
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchProblem'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - created_at
+      - drawn
+      - finished
+      - finished_at
+      - id
+      - problems
+      - state
+      - total
+    ImageBatchStateEnum:
+      enum:
+      - running
+      - done
+      - stopped
+      - failed
+      type: string
+      description: |-
+        * `running` - running
+        * `done` - done
+        * `stopped` - stopped
+        * `failed` - failed
     ImageProblem:
       type: object
       properties:

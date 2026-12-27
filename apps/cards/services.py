@@ -13,12 +13,12 @@ from functools import partial
 from typing import Any
 
 from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from apps.audit.recorder import ChangeRecorder
+from apps.cards import thumbs
 from apps.cards.codes import assign_number, format_code
 from apps.cards.images import clean_image
 from apps.cards.models import Answer, Flashcard
@@ -46,6 +46,7 @@ __all__ = [
     "restore_card",
     "set_image",
     "transition_card",
+    "transition_cards",
     "update_card",
     "use_image",
 ]
@@ -516,6 +517,26 @@ def transition_card(card: Flashcard, actor: Any, to_key: str) -> Flashcard:
     return _refresh_into(card, fresh)
 
 
+def transition_cards(
+    collection: Collection, actor: Any, codes: list[str], to_key: str
+) -> tuple[list[str], list[dict[str, str]]]:
+    """Each card on its own: one that is refused does not hold the others back."""
+    _require_editor(actor, collection)
+    cards = {c.code: c for c in collection.cards.filter(code__in=codes)}
+    moved: list[str] = []
+    refused: list[dict[str, str]] = []
+    for code in dict.fromkeys(codes):
+        if code not in cards:
+            refused.append({"code": code, "error": "not_found"})
+            continue
+        try:
+            transition_card(cards[code], actor, to_key)
+            moved.append(code)
+        except ServiceError as exc:
+            refused.append({"code": code, "error": exc.code})
+    return moved, refused
+
+
 @transaction.atomic
 def send_back_to_initial(card: Flashcard, actor: Any) -> bool:
     """A reference check had a doubt: back to the initial status, inactive, whatever
@@ -629,7 +650,7 @@ def delete_gallery_image(card: Flashcard, actor: Any, image: CardImage) -> Flash
             or Flashcard.objects.filter(image=name).exists()
         ):
             # After the commit; an error there must not fail a deletion already made.
-            transaction.on_commit(partial(default_storage.delete, name), robust=True)
+            transaction.on_commit(partial(thumbs.delete_with, name), robust=True)
     return _refresh_into(card, fresh)
 
 

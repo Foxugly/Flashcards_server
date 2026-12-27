@@ -12,12 +12,14 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.api.serializers import (
+    BulkTransitionRequestSerializer,
+    BulkTransitionResponseSerializer,
     CardDetailSerializer,
     CardInSerializer,
     CardListItemSerializer,
     TransitionRequestSerializer,
 )
-from apps.api.views.base import CollectionView, Pages, card_queryset
+from apps.api.views.base import ILLUSTRATION, CollectionView, Pages, card_queryset
 from apps.cards import services
 from apps.cards.models import Flashcard
 
@@ -58,6 +60,14 @@ LIST_PARAMS = [
         OpenApiTypes.BOOL,
         many=True,
         description="Both values = no filter.",
+    ),
+    OpenApiParameter(
+        "illustration",
+        OpenApiTypes.STR,
+        many=True,
+        enum=ILLUSTRATION,
+        description="todo (nothing but the deck's drawing), review (a generated image "
+        "waits for a choice) or done; repeat (OR).",
     ),
     OpenApiParameter(
         "q", OpenApiTypes.STR, description="Code or title (any language)."
@@ -132,6 +142,10 @@ def filter_cards(request: Request, qs: Any) -> Any:
         if "none" in checks:
             cond |= Q(check_verdict__isnull=True)
         qs = qs.filter(cond)
+    if stands := _values(request, "illustration"):
+        if not set(stands) <= set(ILLUSTRATION):
+            raise ValidationError({"illustration": "todo, review or done"})
+        qs = qs.filter(illustration__in=stands)
     if q := request.query_params.get("q", "").strip():
         qs = qs.filter(
             Q(code__icontains=q) | Q(translations__title__icontains=q)
@@ -227,6 +241,24 @@ class CardTransitionView(_CardView):
             self.card(code), request.user, s.validated_data["to"]
         )
         return Response(_detail(request, card.pk))
+
+
+class BulkTransitionView(CollectionView):
+    @extend_schema(
+        operation_id="cards_transition_many",
+        request=BulkTransitionRequestSerializer,
+        responses=BulkTransitionResponseSerializer,
+        description="Moves each card that may go to this status; says why for the "
+        "others.",
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        s = BulkTransitionRequestSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        moved, refused = services.transition_cards(
+            self.collection, request.user, s.validated_data["codes"],
+            s.validated_data["to"],
+        )  # fmt: skip
+        return Response({"moved": moved, "refused": refused})
 
 
 class CardImageView(_CardView):

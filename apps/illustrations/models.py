@@ -209,3 +209,62 @@ class CardImage(models.Model):
     @property
     def is_svg(self) -> bool:
         return self.file.name.lower().endswith(".svg") if self.file else False
+
+
+class ImageBatch(models.Model):
+    """Several cards illustrated in the background (`batches.py`)."""
+
+    RUNNING, DONE, STOPPED, FAILED = "running", "done", "stopped", "failed"
+    STATES = [(s, s) for s in (RUNNING, DONE, STOPPED, FAILED)]
+
+    collection = models.ForeignKey(
+        "collections_app.Collection",
+        on_delete=models.CASCADE,
+        related_name="image_batches",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    #: Last sign of life of its threads.
+    heartbeat = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    state = models.CharField(max_length=8, choices=STATES, default=RUNNING)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["collection"],
+                condition=Q(state="running"),
+                name="imagebatch_one_running_per_collection",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"batch {self.pk} {self.state}"
+
+
+class ImageBatchItem(models.Model):
+    """One card of a batch. `held`: its scene contradicts its context (`problems`)."""
+
+    WAITING, RUNNING, DONE = "waiting", "running", "done"
+    HELD, FAILED = "held", "failed"
+    STATES = [(s, s) for s in (WAITING, RUNNING, DONE, HELD, FAILED)]
+
+    batch = models.ForeignKey(
+        ImageBatch, on_delete=models.CASCADE, related_name="items"
+    )
+    card = models.ForeignKey(
+        "cards.Flashcard", on_delete=models.CASCADE, related_name="+"
+    )
+    state = models.CharField(max_length=8, choices=STATES, default=WAITING)
+    error = models.CharField(max_length=40, blank=True, default="")
+    problems = models.JSONField(default=list, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self) -> str:
+        return f"{self.state} (card {self.card_id})"

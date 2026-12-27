@@ -12,6 +12,7 @@ from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.cards import thumbs
 from apps.illustrations import markers, objects, presets, shapes, terrain, texts
 
 LANG_CODES = [code for code, _ in settings.LANGUAGES]
@@ -507,7 +508,18 @@ class CardListItemSerializer(serializers.Serializer[Any]):
     check = serializers.CharField(
         source="check_verdict", allow_null=True, read_only=True, default=None
     )
+    #: Where its illustration stands (`base.illustration_state`).
+    illustration = serializers.ChoiceField(
+        choices=["todo", "review", "done"], read_only=True
+    )
+    decor = serializers.IntegerField(source="decor_id", allow_null=True)
+    #: A small version of the image.
+    thumb_url = serializers.SerializerMethodField()
     updated_at = serializers.DateTimeField()
+
+    def get_thumb_url(self, obj: Any) -> str | None:
+        url = thumbs.url(obj.image.name or "")
+        return self.context["request"].build_absolute_uri(url) if url else None
 
     def get_archived(self, obj: Any) -> bool:
         return obj.archived_at is not None
@@ -524,6 +536,23 @@ class CardListItemSerializer(serializers.Serializer[Any]):
 
     def get_correct_answers(self, obj: Any) -> int:
         return obj.correct_answer_count()
+
+
+class BulkTransitionRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    codes = serializers.ListField(
+        child=serializers.CharField(max_length=20), min_length=1, max_length=500
+    )
+    to = serializers.CharField()
+
+
+class BulkRefusedSerializer(serializers.Serializer[dict[str, Any]]):
+    code = serializers.CharField()
+    error = serializers.CharField()
+
+
+class BulkTransitionResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    moved = serializers.ListField(child=serializers.CharField())
+    refused = BulkRefusedSerializer(many=True)
 
 
 class AnswerOutSerializer(serializers.Serializer[Any]):
@@ -553,7 +582,6 @@ class CardCheckSerializer(serializers.Serializer[Any]):
 
 class CardDetailSerializer(CardListItemSerializer):
     image_prompt = serializers.CharField()
-    decor = serializers.IntegerField(source="decor_id", allow_null=True)
     markers = MarkerSerializer(many=True)
     last_check = serializers.SerializerMethodField()
     translations = serializers.SerializerMethodField()

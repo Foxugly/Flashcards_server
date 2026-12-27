@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.api.views import (
     admin_users,
+    batches,
     cards,
     changelog,
     collections,
@@ -54,6 +55,9 @@ urlpatterns = [
     path(C + "transfer/accept/", transfers.TransferAcceptView.as_view()),
     path(C + "transfer/decline/", transfers.TransferDeclineView.as_view()),
     path(C + "cards/", cards.CardListView.as_view()),
+    path(C + "bulk/transition/", cards.BulkTransitionView.as_view()),
+    path(C + "illustrations/", batches.IllustrationsView.as_view()),
+    path(C + "illustrations/stop/", batches.IllustrationsStopView.as_view()),
     path(C + "translate/", translate.TranslateView.as_view()),
     path(C + "documents/", references.DocumentListView.as_view()),
     path(C + "documents/<int:doc_id>/", references.DocumentDetailView.as_view()),
