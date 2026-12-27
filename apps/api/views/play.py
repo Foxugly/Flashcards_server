@@ -105,8 +105,20 @@ class PlayDealSerializer(serializers.Serializer[Any]):
 
 class PlayReplySerializer(serializers.Serializer[Any]):
     code = serializers.CharField(max_length=20)
-    answer = serializers.IntegerField()
+    #: Every answer the player ticked.
+    answers = serializers.ListField(
+        child=serializers.IntegerField(), min_length=1, max_length=50, required=False
+    )
+    #: One answer: the previous release of the SPA, still open in a browser.
+    answer = serializers.IntegerField(required=False)
     game = serializers.IntegerField(required=False, allow_null=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "answers" not in attrs:
+            if "answer" not in attrs:
+                raise serializers.ValidationError({"answers": "Choose an answer."})
+            attrs["answers"] = [attrs["answer"]]
+        return attrs
 
 
 class PlayVerdictSerializer(serializers.Serializer[Any]):

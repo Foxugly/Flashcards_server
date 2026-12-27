@@ -167,9 +167,12 @@ def answer(
     if card is None:
         raise Http404
     options = {a.pk: a.is_correct for a in card.answers.all()}
-    if data["answer"] not in options:
+    chosen = set(data["answers"])
+    if not chosen <= options.keys():
         raise Http404
-    correct = options[data["answer"]]
+    right = [pk for pk, ok in options.items() if ok]
+    # All the right answers and nothing else.
+    correct = chosen == set(right)
     if data.get("game"):
         game = (
             Game.objects.filter(
@@ -187,6 +190,6 @@ def answer(
             )
     return {
         "correct": correct,
-        "right": [pk for pk, ok in options.items() if ok],
+        "right": right,
         "card": card,
     }
