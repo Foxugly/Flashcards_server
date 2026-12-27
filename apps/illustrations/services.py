@@ -54,6 +54,19 @@ def _require_open(card: Flashcard, actor: Any) -> None:
 
 def start_generation(card: Flashcard, actor: Any) -> CardImage:
     """An image of the card's saved scene, on its backdrop when it has one."""
+    return _start(prepared(card, actor))
+
+
+def draw_now(card: Flashcard, actor: Any) -> CardImage:
+    """The same, on the caller's thread: the row comes back finished."""
+    row = _reserve(prepared(card, actor))
+    _run(row.pk)
+    row.refresh_from_db()
+    return row
+
+
+def prepared(card: Flashcard, actor: Any) -> CardImage:
+    """The row to draw, not saved; refuses what cannot be drawn."""
     _require_open(card, actor)
     scene = card.image_prompt
     decor = card.decor
@@ -66,17 +79,14 @@ def start_generation(card: Flashcard, actor: Any) -> CardImage:
     version = decor.current if decor is not None else None
     if version is not None and placed:
         _check_markers(version, markers.shaped(card.collection, placed))
-    collection = card.collection
-    return _start(
-        CardImage(
-            card=card,
-            origin=CardImage.GENERATED,
-            scene=scene,
-            decor_image=version,
-            markers=placed,
-            prompt=_scene_prompt(collection, version, scene, [], placed),
-            created_by=actor,
-        )
+    return CardImage(
+        card=card,
+        origin=CardImage.GENERATED,
+        scene=scene,
+        decor_image=version,
+        markers=placed,
+        prompt=_scene_prompt(card.collection, version, scene, [], placed),
+        created_by=actor,
     )
 
 
@@ -146,14 +156,19 @@ def can_retouch(image: CardImage) -> bool:
 
 @transaction.atomic
 def _start(row: CardImage) -> CardImage:
+    pk = _reserve(row).pk
+    transaction.on_commit(lambda: spawn("flashcards-image", lambda: _run(pk)))
+    return row
+
+
+@transaction.atomic
+def _reserve(row: CardImage) -> CardImage:
     jobs.require_room(row.card.collection)
     if CardImage.objects.filter(card=row.card, state=CardImage.RUNNING).exists():
         raise jobs.already_running()
     row.state = CardImage.RUNNING
     row.model = settings.GEMINI_IMAGE_MODEL
     row.save()
-    pk = row.pk
-    transaction.on_commit(lambda: spawn("flashcards-image", lambda: _run(pk)))
     return row
 
 

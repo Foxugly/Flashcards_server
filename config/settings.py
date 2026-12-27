@@ -222,6 +222,11 @@ ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS = float(
 GEMINI_API_KEY = _env("GEMINI_API_KEY")
 GEMINI_IMAGE_MODEL = _env("GEMINI_IMAGE_MODEL", "gemini-nano-banana-3")
 GEMINI_IMAGE_SIZE = _env("GEMINI_IMAGE_SIZE", "2K")
+#: Measured on the first 41 images, Claude's checks included (dollars per card): drawn
+#: once, or twice when the check finds an error. Shown before a batch starts.
+ILLUSTRATION_COST_USD = [
+    float(v) for v in _env("ILLUSTRATION_COST_USD", "0.18,0.31").split(",")
+]
 GEMINI_TIMEOUT_SECONDS = float(_env("GEMINI_TIMEOUT_SECONDS", "180"))
 #: Document conversion, card checks and illustrations run on a background thread
 #: (off in tests).

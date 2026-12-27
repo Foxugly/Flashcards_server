@@ -2,14 +2,29 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import OuterRef, Prefetch, Subquery
+from django.db.models import (
+    Case,
+    CharField,
+    Exists,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from apps.api.access import collection_for
 from apps.cards.models import Answer, Flashcard
+from apps.illustrations.models import CardImage
 from apps.references.models import CardCheck
+
+TODO, REVIEW, DONE = "todo", "review", "done"
+#: Nothing but the deck's drawing / a generated image waits for a choice / chosen.
+ILLUSTRATION = (TODO, REVIEW, DONE)
 
 
 class CollectionView(APIView):
@@ -34,6 +49,20 @@ class LogPages(Pages):
     page_size = 100
 
 
+def illustration_state() -> Case:
+    rows = CardImage.objects.filter(card=OuterRef("pk"))
+    from_deck = rows.filter(origin=CardImage.DECK, file=OuterRef("image"))
+    drawn = rows.filter(
+        origin__in=[CardImage.GENERATED, CardImage.RETOUCHED], state=CardImage.READY
+    )
+    return Case(
+        When(~Q(image="") & ~Exists(from_deck), then=Value(DONE)),
+        When(Exists(drawn), then=Value(REVIEW)),
+        default=Value(TODO),
+        output_field=CharField(),
+    )
+
+
 def card_queryset() -> Any:
     # An `error` (Claude unreachable) does not replace the last real verdict.
     last_check = (
@@ -53,5 +82,8 @@ def card_queryset() -> Any:
             ),
         )
         # The verdict of the latest reference check (ok / doubt / error), or None.
-        .annotate(check_verdict=Subquery(last_check.values("verdict")[:1]))
+        .annotate(
+            check_verdict=Subquery(last_check.values("verdict")[:1]),
+            illustration=illustration_state(),
+        )
     )
