@@ -2696,6 +2696,108 @@ paths:
               schema:
                 $ref: '#/components/schemas/TranslateResponse'
           description: ''
+  /api/v1/play/:
+    get:
+      operationId: play_played
+      tags:
+      - play
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Played'
+          description: ''
+  /api/v1/play/{slug}/:
+    get:
+      operationId: play_overview
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - play
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayOverview'
+          description: ''
+  /api/v1/play/{slug}/answers/:
+    post:
+      operationId: play_answer
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - play
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayReply'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlayReply'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlayReply'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayVerdict'
+          description: ''
+  /api/v1/play/{slug}/games/:
+    post:
+      operationId: play_start
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - play
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayStart'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlayStart'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlayStart'
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayDeal'
+          description: ''
   /api/v1/transfers/incoming/:
     get:
       operationId: transfers_incoming
@@ -2715,6 +2817,16 @@ paths:
           description: ''
 components:
   schemas:
+    AccessEnum:
+      enum:
+      - closed
+      - account
+      - public
+      type: string
+      description: |-
+        * `closed` - Closed
+        * `account` - Players with an account
+        * `public` - Everyone with the link
     AccountOut:
       type: object
       properties:
@@ -3441,6 +3553,8 @@ components:
           type: integer
         code_digits:
           type: integer
+        play_access:
+          type: string
         last_number:
           type: integer
         image_guidelines:
@@ -3511,6 +3625,7 @@ components:
       - max_level
       - name
       - pending_transfer
+      - play_access
       - preset
       - role
       - slug
@@ -4365,6 +4480,9 @@ components:
           type: integer
         code_digits:
           type: integer
+        play_access:
+          type: string
+          maxLength: 10
         code_prefix:
           type: string
           maxLength: 10
@@ -4511,6 +4629,229 @@ components:
       required:
       - terrain
       - view
+    PlayAnswer:
+      type: object
+      properties:
+        id:
+          type: integer
+        text:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - id
+      - text
+    PlayCard:
+      type: object
+      properties:
+        code:
+          type: string
+        category:
+          type: integer
+          nullable: true
+        level:
+          type: integer
+        image_url:
+          type: string
+          nullable: true
+        title:
+          type: object
+          additionalProperties:
+            type: string
+        content:
+          type: object
+          additionalProperties:
+            type: string
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayAnswer'
+      required:
+      - answers
+      - category
+      - code
+      - content
+      - image_url
+      - level
+      - title
+    PlayCategory:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - id
+      - name
+    PlayDeal:
+      type: object
+      properties:
+        id:
+          type: integer
+          nullable: true
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayCard'
+      required:
+      - cards
+      - id
+    PlayGame:
+      type: object
+      properties:
+        id:
+          type: integer
+        total:
+          type: integer
+        answered:
+          type: integer
+        right:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - answered
+      - created_at
+      - id
+      - right
+      - total
+    PlayGroup:
+      type: object
+      properties:
+        category:
+          type: integer
+          nullable: true
+        level:
+          type: integer
+        count:
+          type: integer
+        drafts:
+          type: integer
+      required:
+      - category
+      - count
+      - drafts
+      - level
+    PlayOverview:
+      type: object
+      properties:
+        slug:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: object
+          additionalProperties:
+            type: string
+        description:
+          type: object
+          additionalProperties:
+            type: string
+        languages:
+          type: array
+          items:
+            type: string
+        max_level:
+          type: integer
+        access:
+          $ref: '#/components/schemas/AccessEnum'
+        can_preview:
+          type: boolean
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayCategory'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayGroup'
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayGame'
+      required:
+      - access
+      - can_preview
+      - categories
+      - description
+      - games
+      - groups
+      - languages
+      - max_level
+      - name
+      - slug
+    PlayReply:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 20
+        answer:
+          type: integer
+        game:
+          type: integer
+          nullable: true
+      required:
+      - answer
+      - code
+    PlayStart:
+      type: object
+      properties:
+        categories:
+          type: array
+          items:
+            type: integer
+          maxItems: 200
+        levels:
+          type: array
+          items:
+            type: integer
+          maxItems: 10
+        count:
+          type: integer
+          minimum: 1
+          nullable: true
+        codes:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+          maxItems: 1000
+        drafts:
+          type: boolean
+    PlayVerdict:
+      type: object
+      properties:
+        correct:
+          type: boolean
+        right:
+          type: array
+          items:
+            type: integer
+        explanation:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - correct
+      - explanation
+      - right
+    Played:
+      type: object
+      properties:
+        slug:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - name
+      - slug
     PresetEnum:
       enum:
       - blank

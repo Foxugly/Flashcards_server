@@ -101,6 +101,12 @@ def update_collection(
             raise ServiceError("level_in_use", "Some cards use a higher level.")
         rec.field(c, "max_level", c.max_level, level, object_type="collection")
         c.max_level = level
+    if "play_access" in data:
+        who = data["play_access"]
+        if who not in dict(Collection.PLAY_ACCESS):
+            raise ServiceError("invalid_play_access", "Unknown player access.")
+        rec.field(c, "play_access", c.play_access, who, object_type="collection")
+        c.play_access = who
     rebuild = False
     if "code_prefix" in data:
         prefix = data["code_prefix"]

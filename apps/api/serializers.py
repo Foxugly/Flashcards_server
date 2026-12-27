@@ -281,6 +281,7 @@ class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
     )
     max_level = serializers.IntegerField(required=False)
     code_digits = serializers.IntegerField(required=False)
+    play_access = serializers.CharField(required=False, max_length=10)
     code_prefix = serializers.CharField(required=False, max_length=10)
     image_guidelines = serializers.CharField(
         required=False, allow_blank=True, max_length=12000, trim_whitespace=False
@@ -426,6 +427,8 @@ class CollectionOutSerializer(serializers.Serializer[Any]):
     languages = serializers.ListField(child=serializers.CharField())
     max_level = serializers.IntegerField()
     code_digits = serializers.IntegerField()
+    #: closed / account / public: who may play the published cards.
+    play_access = serializers.CharField()
     #: Last card number given; the next card gets last_number + 1.
     last_number = serializers.IntegerField()
     image_guidelines = serializers.CharField()
