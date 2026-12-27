@@ -282,3 +282,28 @@ def test_a_withdrawn_card_is_no_longer_listed(env, player):
     mark(client, "WP-001")
     Flashcard.objects.filter(code="WP-001").update(active=False)
     assert client.get(PLAY).data["marked"] == []
+
+
+def test_several_answers_must_be_exactly_the_right_ones(env):
+    card(env[0], 6, right=2)
+    ids = list(
+        Answer.objects.filter(flashcard__code="WP-006").values_list("pk", flat=True)
+    )
+
+    def send(chosen: list[int]) -> Any:
+        return APIClient().post(
+            PLAY + "answers/", {"code": "WP-006", "answers": chosen}, format="json"
+        )
+
+    assert send(ids[:2]).data["correct"] is True
+    assert send([ids[1], ids[0], ids[0]]).data["correct"] is True
+    assert send(ids[:1]).data["correct"] is False  # one is missing
+    assert send(ids).data["correct"] is False  # one too many
+    assert send(ids[:1]).data["right"] == ids[:2]
+    assert send([]).status_code == 400
+    assert send([ids[0], 999999]).status_code == 404
+
+
+def test_an_answer_is_required(env):
+    r = APIClient().post(PLAY + "answers/", {"code": "WP-001"}, format="json")
+    assert r.status_code == 400

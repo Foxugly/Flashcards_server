@@ -4837,13 +4837,18 @@ components:
         code:
           type: string
           maxLength: 20
+        answers:
+          type: array
+          items:
+            type: integer
+          maxItems: 50
+          minItems: 1
         answer:
           type: integer
         game:
           type: integer
           nullable: true
       required:
-      - answer
       - code
     PlayStart:
       type: object
