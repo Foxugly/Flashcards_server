@@ -249,3 +249,36 @@ def test_a_photo_is_sent_at_phone_size_and_deleted_with_the_image(env):
 
 def test_play_has_its_own_rate(settings):
     assert "play" in settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+
+
+def mark(client: APIClient, code: str, on: bool = True) -> int:
+    url = f"{PLAY}marks/{code}/"
+    return (client.put(url) if on else client.delete(url)).status_code
+
+
+def test_an_account_marks_questions(env, player):
+    client = client_for(player)
+    assert client.get(PLAY).data["marked"] == []
+    assert [mark(client, "WP-002"), mark(client, "WP-002")] == [204, 204]
+    assert client.get(PLAY).data["marked"] == ["WP-002"]
+    other = User.objects.create_user(
+        email="q@x.be", password="x-pass-123", email_confirmed=True
+    )
+    assert client_for(other).get(PLAY).data["marked"] == []
+    assert [mark(client, "WP-002", False), mark(client, "WP-002", False)] == [204, 204]
+    assert client.get(PLAY).data["marked"] == []
+
+
+def test_marks_need_an_account_and_a_visible_card(env, player):
+    assert mark(APIClient(), "WP-001") == 401
+    assert mark(client_for(player), "WP-003") == 404  # not published
+    assert mark(client_for(env[1]), "WP-003") == 204  # the team
+    access(env[0], env[1], "closed")
+    assert mark(client_for(player), "WP-001") == 404
+
+
+def test_a_withdrawn_card_is_no_longer_listed(env, player):
+    client = client_for(player)
+    mark(client, "WP-001")
+    Flashcard.objects.filter(code="WP-001").update(active=False)
+    assert client.get(PLAY).data["marked"] == []

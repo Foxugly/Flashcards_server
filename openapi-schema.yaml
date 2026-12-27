@@ -2798,6 +2798,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/PlayDeal'
           description: ''
+  /api/v1/play/{slug}/marks/{code}/:
+    put:
+      operationId: play_mark
+      description: A question to see again; a guest's marks stay on the device.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - play
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+    delete:
+      operationId: play_unmark
+      description: A question to see again; a guest's marks stay on the device.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - play
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/transfers/incoming/:
     get:
       operationId: transfers_incoming
@@ -4772,6 +4815,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlayGame'
+        marked:
+          type: array
+          items:
+            type: string
       required:
       - access
       - can_preview
@@ -4780,6 +4827,7 @@ components:
       - games
       - groups
       - languages
+      - marked
       - max_level
       - name
       - slug

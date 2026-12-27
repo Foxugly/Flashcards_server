@@ -44,7 +44,7 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   `ILLUSTRATION_COST_USD` = the measured cost per card shown before a batch.
 - `apps/play`: the player mode (`/api/v1/play/<slug>/…`, open to guests). `Collection.play_access` =
   public (default) / account / closed; only `active` cards, the right answer only after choosing; the team may
-  also play drafts. `Game` / `GameAnswer` = scores of accounts only; guests leave nothing. Own throttle `play`.
+  also play drafts. `Game` / `GameAnswer` = scores, `CardMark` = questions to see again, of accounts only; guests leave nothing. Own throttle `play`.
 - `apps/references`: reference documents (a PDF is transcribed to Markdown by Claude, 8 pages
   per call, on a background thread — the file itself is not kept), card checks (`CheckRun`,
   `CardCheck`): answer + explanation of every language against the documents (cached), plus
