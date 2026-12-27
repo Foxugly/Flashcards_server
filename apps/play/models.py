@@ -1,0 +1,46 @@
+"""The games of players with an account (a game without account is not kept)."""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+
+
+class Game(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="games"
+    )
+    collection = models.ForeignKey(
+        "collections_app.Collection", on_delete=models.CASCADE, related_name="games"
+    )
+    #: Cards dealt.
+    total = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["user", "collection"], name="game_user_coll"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Game#{self.pk} of {self.user_id}"
+
+
+class GameAnswer(models.Model):
+    """The first answer given to a card of a game."""
+
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="answers")
+    card = models.ForeignKey(
+        "cards.Flashcard", on_delete=models.CASCADE, related_name="+"
+    )
+    correct = models.BooleanField()
+    answered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["game", "card"], name="game_card_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.card_id} in game {self.game_id}"

@@ -8,6 +8,7 @@ from apps.api.views import (
     collections,
     decors,
     illustrations,
+    play,
     references,
     transfers,
     translate,
@@ -18,6 +19,10 @@ C = "collections/<slug:slug>/"
 CARD = C + "cards/<str:code>/"
 
 urlpatterns = [
+    path("play/", play.PlayedView.as_view()),
+    path("play/<slug:slug>/", play.PlayView.as_view()),
+    path("play/<slug:slug>/games/", play.PlayGamesView.as_view()),
+    path("play/<slug:slug>/answers/", play.PlayAnswersView.as_view()),
     path("collections/", collections.CollectionListView.as_view()),
     path("transfers/incoming/", transfers.IncomingTransfersView.as_view()),
     path("admin/users/", admin_users.AccountListView.as_view()),

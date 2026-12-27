@@ -42,6 +42,13 @@ def image_plan_path(instance: Collection, filename: str) -> str:
 
 
 class Collection(TranslatableModel):
+    PLAY_CLOSED, PLAY_ACCOUNT, PLAY_PUBLIC = "closed", "account", "public"
+    PLAY_ACCESS = [
+        (PLAY_CLOSED, "Closed"),
+        (PLAY_ACCOUNT, "Players with an account"),
+        (PLAY_PUBLIC, "Everyone with the link"),
+    ]
+
     slug = models.SlugField(max_length=80, unique=True)
     code_prefix = models.CharField(
         max_length=10,
@@ -84,6 +91,13 @@ class Collection(TranslatableModel):
     marker_shapes = models.JSONField(null=True, blank=True)
     #: Reference plan (JPEG, PNG or WebP) sent to Gemini with every illustration.
     image_plan = models.FileField(upload_to=image_plan_path, blank=True, max_length=200)
+    #: Who may play its published cards (`apps.play`).
+    play_access = models.CharField(
+        max_length=10,
+        choices=PLAY_ACCESS,
+        default=PLAY_PUBLIC,
+        db_default=PLAY_PUBLIC,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

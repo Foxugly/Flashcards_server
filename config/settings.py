@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     "apps.ai",
     "apps.references",
     "apps.illustrations",
+    "apps.play",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -277,6 +278,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": _env("THROTTLE_ANON", "60/min"),
         "user": _env("THROTTLE_USER", "300/min"),
+        "play": _env("THROTTLE_PLAY", "600/min"),
         "login": _env("THROTTLE_LOGIN", "10/hour"),
         # Per username, only FAILED password steps count (FLEET-7).
         "login_username": _env("THROTTLE_LOGIN_USERNAME", "20/hour"),
