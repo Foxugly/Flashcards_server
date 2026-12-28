@@ -62,6 +62,7 @@ urlpatterns = [
     path(C + "transfer/decline/", transfers.TransferDeclineView.as_view()),
     path(C + "cards/", cards.CardListView.as_view()),
     path(C + "bulk/transition/", cards.BulkTransitionView.as_view()),
+    path(C + "bulk/active/", cards.BulkActiveView.as_view()),
     path(C + "illustrations/", batches.IllustrationsView.as_view()),
     path(C + "illustrations/stop/", batches.IllustrationsStopView.as_view()),
     path(C + "translate/", translate.TranslateView.as_view()),

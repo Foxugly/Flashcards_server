@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from functools import partial
 from typing import Any
 
@@ -517,8 +518,11 @@ def transition_card(card: Flashcard, actor: Any, to_key: str) -> Flashcard:
     return _refresh_into(card, fresh)
 
 
-def transition_cards(
-    collection: Collection, actor: Any, codes: list[str], to_key: str
+def _each(
+    collection: Collection,
+    actor: Any,
+    codes: list[str],
+    act: Callable[[Flashcard], Any],
 ) -> tuple[list[str], list[dict[str, str]]]:
     """Each card on its own: one that is refused does not hold the others back."""
     _require_editor(actor, collection)
@@ -530,11 +534,24 @@ def transition_cards(
             refused.append({"code": code, "error": "not_found"})
             continue
         try:
-            transition_card(cards[code], actor, to_key)
+            act(cards[code])
             moved.append(code)
         except ServiceError as exc:
             refused.append({"code": code, "error": exc.code})
     return moved, refused
+
+
+def transition_cards(
+    collection: Collection, actor: Any, codes: list[str], to_key: str
+) -> tuple[list[str], list[dict[str, str]]]:
+    return _each(collection, actor, codes, lambda c: transition_card(c, actor, to_key))
+
+
+def set_active_many(
+    collection: Collection, actor: Any, codes: list[str], active: bool
+) -> tuple[list[str], list[dict[str, str]]]:
+    data = {"active": active}
+    return _each(collection, actor, codes, lambda c: update_card(c, actor, data=data))
 
 
 @transaction.atomic

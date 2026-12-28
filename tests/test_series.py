@@ -290,3 +290,54 @@ def test_move_several_needs_a_member(env) -> None:
         BASE + "bulk/transition/", {"codes": ["WP-001"], "to": "draft"}, format="json"
     )
     assert resp.status_code == 404
+
+
+# --- group activation -------------------------------------------------------------
+
+
+def test_activate_several_cards(env) -> None:
+    c, _, mod = env
+    a, b, draft, bare = make(c, mod, 4)
+    ready = c.statuses.filter(allows_active=True).first()
+    for card in (a, b, bare):
+        card.status, card.status_allows_active = ready, True
+        card.save()
+    for card in (a, b):
+        card.answers.all().delete()
+        card.answers.create(is_correct=True, sort_order=0)
+    bare.answers.all().delete()
+
+    def send(active: bool, *codes: str) -> Any:
+        return client_for(mod).post(
+            BASE + "bulk/active/",
+            {"codes": list(codes), "active": active},
+            format="json",
+        )
+
+    resp = send(True, a.code, b.code, draft.code, bare.code, "WP-999")
+    assert resp.status_code == 200, resp.content
+    assert resp.json() == {
+        "moved": [a.code, b.code],
+        "refused": [
+            {"code": draft.code, "error": "card_not_publishable"},
+            {"code": bare.code, "error": "status_needs_correct_answer"},
+            {"code": "WP-999", "error": "not_found"},
+        ],
+    }
+    a.refresh_from_db()
+    assert a.active
+    assert ChangeLog.objects.filter(flashcard_id=a.pk, field="active").count() == 1
+    assert send(False, a.code).json()["moved"] == [a.code]
+    a.refresh_from_db()
+    assert not a.active
+
+
+def test_activate_several_needs_a_member(env) -> None:
+    from tests.factories import make_user
+
+    resp = client_for(make_user("z@x.be")).post(
+        BASE + "bulk/active/", {"codes": ["WP-001"], "active": True}, format="json"
+    )
+    assert resp.status_code == 404
+    with pytest.raises(ServiceError):
+        card_services.set_active_many(env[0], make_user("y@x.be"), ["WP-001"], True)

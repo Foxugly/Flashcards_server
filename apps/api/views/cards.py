@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.api.serializers import (
+    BulkActiveRequestSerializer,
     BulkTransitionRequestSerializer,
     BulkTransitionResponseSerializer,
     CardDetailSerializer,
@@ -257,6 +258,24 @@ class BulkTransitionView(CollectionView):
         moved, refused = services.transition_cards(
             self.collection, request.user, s.validated_data["codes"],
             s.validated_data["to"],
+        )  # fmt: skip
+        return Response({"moved": moved, "refused": refused})
+
+
+class BulkActiveView(CollectionView):
+    @extend_schema(
+        operation_id="cards_active_many",
+        request=BulkActiveRequestSerializer,
+        responses=BulkTransitionResponseSerializer,
+        description="Shows each card to the players, or hides it; says why for those "
+        "that cannot be.",
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        s = BulkActiveRequestSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        moved, refused = services.set_active_many(
+            self.collection, request.user, s.validated_data["codes"],
+            s.validated_data["active"],
         )  # fmt: skip
         return Response({"moved": moved, "refused": refused})
 
