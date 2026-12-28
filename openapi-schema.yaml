@@ -585,6 +585,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/CollectionOut'
           description: ''
+  /api/v1/collections/{slug}/bulk/active/:
+    post:
+      operationId: cards_active_many
+      description: Shows each card to the players, or hides it; says why for those
+        that cannot be.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkActiveRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BulkActiveRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BulkActiveRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkTransitionResponse'
+          description: ''
   /api/v1/collections/{slug}/bulk/transition/:
     post:
       operationId: cards_transition_many
@@ -3032,6 +3066,21 @@ components:
           maxItems: 100
           minItems: 1
       required:
+      - codes
+    BulkActiveRequest:
+      type: object
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+          maxItems: 500
+          minItems: 1
+        active:
+          type: boolean
+      required:
+      - active
       - codes
     BulkRefused:
       type: object

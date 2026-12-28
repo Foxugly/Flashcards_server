@@ -549,6 +549,13 @@ class BulkTransitionRequestSerializer(serializers.Serializer[dict[str, Any]]):
     to = serializers.CharField()
 
 
+class BulkActiveRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    codes = serializers.ListField(
+        child=serializers.CharField(max_length=20), min_length=1, max_length=500
+    )
+    active = serializers.BooleanField()
+
+
 class BulkRefusedSerializer(serializers.Serializer[dict[str, Any]]):
     code = serializers.CharField()
     error = serializers.CharField()
