@@ -276,6 +276,7 @@ class CollectionCreateSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class CollectionPatchSerializer(serializers.Serializer[dict[str, Any]]):
+    slug = serializers.CharField(required=False, allow_blank=True, max_length=80)
     languages = serializers.ListField(
         child=serializers.CharField(max_length=2), required=False
     )

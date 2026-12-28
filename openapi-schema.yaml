@@ -4514,6 +4514,9 @@ components:
     PatchedCollectionPatch:
       type: object
       properties:
+        slug:
+          type: string
+          maxLength: 80
         languages:
           type: array
           items:

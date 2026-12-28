@@ -307,3 +307,31 @@ def test_several_answers_must_be_exactly_the_right_ones(env):
 def test_an_answer_is_required(env):
     r = APIClient().post(PLAY + "answers/", {"code": "WP-001"}, format="json")
     assert r.status_code == 400
+
+
+def test_the_owner_changes_the_slug(env):
+    c, owner, _ = env
+    other = make_collection(slug="taken")
+    old = c.slug
+    for wrong, code in [
+        (other.slug, "slug_taken"),
+        ("Mon Slug", "invalid_slug"),
+        ("c", "invalid_slug"),
+        ("", "invalid_slug"),
+    ]:
+        with pytest.raises(ServiceError) as e:
+            services.update_collection(c, owner, data={"slug": wrong})
+        assert e.value.code == code
+    with pytest.raises(ServiceError):
+        services.update_collection(
+            c, make_member(c, "m@x.be"), data={"slug": "arbitres"}
+        )
+    services.update_collection(c, owner, data={"slug": old})
+    assert not ChangeLog.objects.filter(field="slug").exists()
+    r = client_for(owner).patch(
+        f"/api/v1/collections/{old}/", {"slug": "arbitres"}, format="json"
+    )
+    assert (r.status_code, r.json()["slug"]) == (200, "arbitres")
+    assert ChangeLog.objects.filter(field="slug").count() == 1
+    assert APIClient().get("/api/v1/play/arbitres/").status_code == 200
+    assert APIClient().get(f"/api/v1/play/{old}/").status_code == 404

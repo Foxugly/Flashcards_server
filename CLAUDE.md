@@ -42,7 +42,8 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   Claude first: a contradiction holds the card; three service failures in a row stop it); no card changes.
   `views.base.illustration_state` = todo / review / done; `cards/thumbs.py` = small images made on first use;
   `ILLUSTRATION_COST_USD` = the measured cost per card shown before a batch.
-- `apps/play`: the player mode (`/api/v1/play/<slug>/…`, open to guests). `Collection.play_access` =
+- `apps/play`: the player mode (`/api/v1/play/<slug>/…`, open to guests; page `/<slug>/play`).
+  The owner can change the slug: the former address then stops working. `Collection.play_access` =
   public (default) / account / closed; only `active` cards, the right answer only after choosing; the team may
   also play drafts. `Game` / `GameAnswer` = scores, `CardMark` = questions to see again, of accounts only; guests leave nothing. Own throttle `play`.
 - `apps/references`: reference documents (a PDF is transcribed to Markdown by Claude, 8 pages

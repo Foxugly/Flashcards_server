@@ -52,6 +52,16 @@ COPIED = (
 IMAGE_TEXT_LIMITS = {"image_guidelines": 12000, "image_avoid": 2000}
 
 
+def _check_slug(slug: Any) -> None:
+    """One letter is refused: `/c/play` is a page of the site, not a game."""
+    if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9-]{2,80}", slug):
+        raise ServiceError(
+            "invalid_slug", "A slug has 2 to 80 lowercase letters, digits or dashes."
+        )
+    if Collection.objects.filter(slug=slug).exists():
+        raise ServiceError("slug_taken", f"The slug {slug!r} is already used.")
+
+
 def _check_shapes_in_use(
     c: Collection, drawn: list[shapes.Shape], *, keep_elements: bool
 ) -> None:
@@ -77,6 +87,11 @@ def update_collection(
     _require_owner(actor, collection)
     c = Collection.objects.select_for_update().get(pk=collection.pk)
     rec = ChangeRecorder(actor, c)
+    if "slug" in data and data["slug"] != c.slug:
+        # The former address stops working, for the players too.
+        _check_slug(data["slug"])
+        rec.field(c, "slug", c.slug, data["slug"], object_type="collection")
+        c.slug = data["slug"]
     if "languages" in data:
         try:
             validate_languages(data["languages"])
@@ -697,8 +712,7 @@ def create_collection(
                 "collection_limit_reached",
                 "You cannot own more collections: ask for a higher limit.",
             )
-    if Collection.objects.filter(slug=slug).exists():
-        raise ServiceError("slug_taken", f"The slug {slug!r} is already used.")
+    _check_slug(slug)
     if preset not in presets.NAMES:
         raise ServiceError("invalid_preset", "Unknown preset.")
     collection = Collection(
