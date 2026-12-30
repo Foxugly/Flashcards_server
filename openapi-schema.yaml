@@ -734,6 +734,11 @@ paths:
         schema:
           type: string
         description: Code or title (any language).
+      - in: query
+        name: reported
+        schema:
+          type: boolean
+        description: A player's report is waiting.
       - in: path
         name: slug
         schema:
@@ -1263,6 +1268,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CardImageOut'
+          description: ''
+  /api/v1/collections/{slug}/cards/{code}/reports/handled/:
+    post:
+      operationId: cards_reports_handled
+      description: 'Base view: `self.collection` is resolved (and access checked)
+        first.'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - collections
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportsHandledRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportsHandledRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportsHandledRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardDetail'
           description: ''
   /api/v1/collections/{slug}/cards/{code}/restore/:
     post:
@@ -2875,6 +2919,36 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/play/{slug}/reports/:
+    post:
+      operationId: play_report
+      description: A mistake on a card, from any player.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - play
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayReport'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlayReport'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlayReport'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
   /api/v1/transfers/incoming/:
     get:
       operationId: transfers_incoming
@@ -3192,6 +3266,9 @@ components:
         decor:
           type: integer
           nullable: true
+        open_reports:
+          type: integer
+          readOnly: true
         thumb_url:
           type: string
           nullable: true
@@ -3199,6 +3276,11 @@ components:
         updated_at:
           type: string
           format: date-time
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardReport'
+          readOnly: true
         image_prompt:
           type: string
         markers:
@@ -3263,6 +3345,8 @@ components:
       - level
       - markers
       - number
+      - open_reports
+      - reports
       - status
       - thumb_url
       - title
@@ -3413,6 +3497,9 @@ components:
         decor:
           type: integer
           nullable: true
+        open_reports:
+          type: integer
+          readOnly: true
         thumb_url:
           type: string
           nullable: true
@@ -3434,10 +3521,25 @@ components:
       - languages_complete
       - level
       - number
+      - open_reports
       - status
       - thumb_url
       - title
       - updated_at
+    CardReport:
+      type: object
+      properties:
+        id:
+          type: integer
+        comment:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - comment
+      - created_at
+      - id
     CardText:
       type: object
       properties:
@@ -4902,6 +5004,18 @@ components:
           nullable: true
       required:
       - code
+    PlayReport:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 20
+        comment:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - code
     PlayStart:
       type: object
       properties:
@@ -4999,6 +5113,17 @@ components:
       required:
       - email
       - password
+    ReportsHandledRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+          maxItems: 100
+          minItems: 1
+      required:
+      - ids
     ResetConfirm:
       type: object
       properties:

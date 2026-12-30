@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
@@ -13,7 +14,7 @@ from apps.cards.models import Answer, Flashcard
 from apps.collections_app import services
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import CardStatus, Category
-from apps.play.models import Game, GameAnswer
+from apps.play.models import CardReport, Game, GameAnswer
 from tests.factories import client_for, make_collection, make_member
 
 PLAY = "/api/v1/play/reglement-wp/"
@@ -335,3 +336,63 @@ def test_the_owner_changes_the_slug(env):
     assert ChangeLog.objects.filter(field="slug").count() == 1
     assert APIClient().get("/api/v1/play/arbitres/").status_code == 200
     assert APIClient().get(f"/api/v1/play/{old}/").status_code == 404
+
+
+REPORTS = PLAY + "reports/"
+CARD = "/api/v1/collections/reglement-wp/cards/WP-001/"
+LIST = "/api/v1/collections/reglement-wp/cards/"
+
+
+def report(client: APIClient, comment: str = "Faux", code: str = "WP-001") -> Any:
+    return client.post(REPORTS, {"code": code, "comment": comment}, format="json")
+
+
+def test_a_reported_card_is_shown_to_the_team_until_handled(env, player):
+    c, owner, _ = env
+    assert report(APIClient(), "La réponse est fausse").status_code == 204
+    assert report(client_for(player)).status_code == 204
+    team = client_for(owner)
+    found = team.get(LIST, {"reported": "true"}).data["results"]
+    assert [(x["code"], x["open_reports"]) for x in found] == [("WP-001", 2)]
+    reports = team.get(CARD).data["reports"]
+    assert {r["comment"] for r in reports} == {"La réponse est fausse", "Faux"}
+    assert set(reports[0]) == {"id", "comment", "created_at"}  # not who wrote it
+    # One arrives while the team reads the first two.
+    report(APIClient(), "Autre")
+    handled = {"ids": [r["id"] for r in reports]}
+    left = team.post(CARD + "reports/handled/", handled, format="json").data
+    assert [r["comment"] for r in left["reports"]] == ["Autre"]
+    assert left["open_reports"] == 1
+
+
+def test_an_account_has_one_open_report_per_card(env, player):
+    client = client_for(player)
+    report(client, "Un")
+    report(client, "Deux")
+    assert [r.comment for r in CardReport.objects.all()] == ["Deux"]
+    CardReport.objects.update(handled_at=timezone.now())
+    report(client, "Encore")
+    assert CardReport.objects.count() == 2
+
+
+def test_guests_cannot_flood_a_card(env, monkeypatch):
+    monkeypatch.setattr("apps.play.services.MAX_OPEN_REPORTS", 2)
+    for _ in range(4):
+        assert report(APIClient()).status_code == 204
+    assert CardReport.objects.count() == 2
+
+
+def test_only_a_card_the_player_may_get_can_be_reported(env, player):
+    c, owner, _ = env
+    assert report(client_for(player), code="WP-003").status_code == 404  # a draft
+    assert report(client_for(owner), code="WP-003").status_code == 204
+    access(c, owner, "closed")
+    assert report(client_for(player)).status_code == 404
+
+
+def test_a_player_cannot_read_nor_handle_reports(env, player):
+    report(APIClient())
+    ids = {"ids": [CardReport.objects.get().pk]}
+    client = client_for(player)
+    assert client.post(CARD + "reports/handled/", ids, format="json").status_code == 404
+    assert CardReport.objects.get().handled_at is None

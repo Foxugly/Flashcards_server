@@ -64,3 +64,35 @@ class CardMark(models.Model):
 
     def __str__(self) -> str:
         return f"{self.card_id} marked by {self.user_id}"
+
+
+class CardReport(models.Model):
+    """A mistake a player saw on a card. The team never learns who reported it."""
+
+    card = models.ForeignKey(
+        "cards.Flashcard", on_delete=models.CASCADE, related_name="reports"
+    )
+    #: None: a guest. Only used to keep one open report per account and card.
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    comment = models.TextField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    handled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "card"],
+                condition=models.Q(handled_at__isnull=True),
+                name="one_open_report",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Report#{self.pk} on {self.card_id}"
