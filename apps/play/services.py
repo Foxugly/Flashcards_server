@@ -11,6 +11,7 @@ from typing import Any
 
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet
 from django.http import Http404
+from django.utils import timezone
 from rest_framework.request import Request
 
 from apps.api_auth.policy import mfa_required, token_has_mfa
@@ -18,9 +19,11 @@ from apps.cards.models import Answer, Flashcard
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import can_edit
-from apps.play.models import CardMark, Game, GameAnswer
+from apps.play.models import CardMark, CardReport, Game, GameAnswer
 
 HISTORY = 10
+#: Guests may report too: past this, a card says enough.
+MAX_OPEN_REPORTS = 20
 
 
 def can_preview(request: Request, collection: Collection) -> bool:
@@ -100,6 +103,33 @@ def set_mark(request: Request, collection: Collection, code: str, *, on: bool) -
         CardMark.objects.get_or_create(user=request.user, card=card)
     else:
         CardMark.objects.filter(user=request.user, card=card).delete()
+
+
+def report(request: Request, collection: Collection, code: str, comment: str) -> None:
+    drafts = can_preview(request, collection)
+    card = playable(collection, drafts=drafts).filter(code=code).first()
+    if card is None:
+        raise Http404
+    waiting = CardReport.objects.filter(card=card, handled_at__isnull=True)
+    if request.user.is_authenticated:
+        if waiting.filter(user=request.user).update(comment=comment):
+            return
+        if waiting.count() < MAX_OPEN_REPORTS:
+            CardReport.objects.get_or_create(
+                user=request.user,
+                card=card,
+                handled_at=None,
+                defaults={"comment": comment},
+            )
+    elif waiting.count() < MAX_OPEN_REPORTS:
+        CardReport.objects.create(card=card, comment=comment)
+
+
+def handle_reports(card: Flashcard, ids: list[int]) -> None:
+    """Only those the team read: one may have arrived since."""
+    CardReport.objects.filter(card=card, pk__in=ids, handled_at__isnull=True).update(
+        handled_at=timezone.now()
+    )
 
 
 def _scored(user: Any) -> QuerySet[Game]:

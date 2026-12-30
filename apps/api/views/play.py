@@ -25,6 +25,10 @@ class PlayRateThrottle(UserRateThrottle):
     scope = "play"
 
 
+class PlayReportRateThrottle(UserRateThrottle):
+    scope = "play_report"
+
+
 class PlayGroupSerializer(serializers.Serializer[Any]):
     category = serializers.IntegerField(source="category_id", allow_null=True)
     level = serializers.IntegerField()
@@ -128,6 +132,11 @@ class PlayVerdictSerializer(serializers.Serializer[Any]):
     explanation = serializers.DictField(child=serializers.CharField())
 
 
+class PlayReportSerializer(serializers.Serializer[Any]):
+    code = serializers.CharField(max_length=20)
+    comment = serializers.CharField(max_length=1000, allow_blank=True, default="")
+
+
 class PlayedView(APIView):
     @extend_schema(operation_id="play_played", responses=PlayedSerializer(many=True))
     def get(self, request: Request) -> Response:
@@ -215,6 +224,24 @@ class PlayMarkView(_PlayView):
     @extend_schema(operation_id="play_unmark", responses={204: None})
     def delete(self, request: Request, slug: str, code: str) -> Response:
         services.set_mark(request, self.collection, code, on=False)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PlayReportsView(_PlayView):
+    """A mistake on a card, from any player."""
+
+    throttle_classes = [PlayReportRateThrottle]
+
+    @extend_schema(
+        operation_id="play_report", request=PlayReportSerializer, responses={204: None}
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        s = PlayReportSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        services.report(
+            request, self.collection, s.validated_data["code"],
+            s.validated_data["comment"],
+        )  # fmt: skip
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

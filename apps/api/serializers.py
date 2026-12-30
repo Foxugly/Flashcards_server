@@ -517,6 +517,8 @@ class CardListItemSerializer(serializers.Serializer[Any]):
         choices=["todo", "review", "done"], read_only=True
     )
     decor = serializers.IntegerField(source="decor_id", allow_null=True)
+    #: Mistakes reported by players, not handled yet.
+    open_reports = serializers.IntegerField(read_only=True)
     #: A small version of the image.
     thumb_url = serializers.SerializerMethodField()
     updated_at = serializers.DateTimeField()
@@ -591,7 +593,21 @@ class CardCheckSerializer(serializers.Serializer[Any]):
     by = serializers.EmailField(source="run.created_by.email")
 
 
+class CardReportSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    comment = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class ReportsHandledRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    ids = serializers.ListField(
+        child=serializers.IntegerField(), min_length=1, max_length=100
+    )
+
+
 class CardDetailSerializer(CardListItemSerializer):
+    #: The reports not handled yet; who wrote them is never shown.
+    reports = serializers.SerializerMethodField()
     image_prompt = serializers.CharField()
     markers = MarkerSerializer(many=True)
     last_check = serializers.SerializerMethodField()
@@ -606,6 +622,11 @@ class CardDetailSerializer(CardListItemSerializer):
     updated_by = serializers.EmailField(
         source="updated_by.email", allow_null=True, default=None
     )
+
+    @extend_schema_field(CardReportSerializer(many=True))
+    def get_reports(self, obj: Any) -> Any:
+        waiting = obj.reports.filter(handled_at__isnull=True)
+        return CardReportSerializer(waiting, many=True).data
 
     @extend_schema_field(CardCheckSerializer(allow_null=True))
     def get_last_check(self, obj: Any) -> dict[str, Any] | None:

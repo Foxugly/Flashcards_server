@@ -5,7 +5,9 @@ from typing import Any
 from django.db.models import (
     Case,
     CharField,
+    Count,
     Exists,
+    IntegerField,
     OuterRef,
     Prefetch,
     Q,
@@ -13,6 +15,7 @@ from django.db.models import (
     Value,
     When,
 )
+from django.db.models.functions import Coalesce
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 from rest_framework.views import APIView
@@ -20,6 +23,7 @@ from rest_framework.views import APIView
 from apps.api.access import collection_for
 from apps.cards.models import Answer, Flashcard
 from apps.illustrations.models import CardImage
+from apps.play.models import CardReport
 from apps.references.models import CardCheck
 
 TODO, REVIEW, DONE = "todo", "review", "done"
@@ -70,6 +74,13 @@ def card_queryset() -> Any:
         .exclude(verdict=CardCheck.ERROR)
         .order_by("-at", "-pk")
     )
+    reports = (
+        CardReport.objects.filter(card=OuterRef("pk"), handled_at__isnull=True)
+        .order_by()
+        .values("card")
+        .annotate(n=Count("pk"))
+        .values("n")
+    )
     return (
         Flashcard.objects.select_related(
             "collection", "status", "created_by", "updated_by"
@@ -85,5 +96,8 @@ def card_queryset() -> Any:
         .annotate(
             check_verdict=Subquery(last_check.values("verdict")[:1]),
             illustration=illustration_state(),
+            open_reports=Coalesce(
+                Subquery(reports, output_field=IntegerField()), Value(0)
+            ),
         )
     )

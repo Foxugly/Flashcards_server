@@ -279,6 +279,7 @@ REST_FRAMEWORK = {
         "anon": _env("THROTTLE_ANON", "60/min"),
         "user": _env("THROTTLE_USER", "300/min"),
         "play": _env("THROTTLE_PLAY", "600/min"),
+        "play_report": _env("THROTTLE_PLAY_REPORT", "30/hour"),
         "login": _env("THROTTLE_LOGIN", "10/hour"),
         # Per username, only FAILED password steps count (FLEET-7).
         "login_username": _env("THROTTLE_LOGIN_USERNAME", "20/hour"),

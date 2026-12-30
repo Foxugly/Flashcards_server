@@ -18,11 +18,13 @@ from apps.api.serializers import (
     CardDetailSerializer,
     CardInSerializer,
     CardListItemSerializer,
+    ReportsHandledRequestSerializer,
     TransitionRequestSerializer,
 )
 from apps.api.views.base import ILLUSTRATION, CollectionView, Pages, card_queryset
 from apps.cards import services
 from apps.cards.models import Flashcard
+from apps.play import services as play_services
 
 _BOOL = {"true": True, "1": True, "false": False, "0": False}
 
@@ -69,6 +71,9 @@ LIST_PARAMS = [
         enum=ILLUSTRATION,
         description="todo (nothing but the deck's drawing), review (a generated image "
         "waits for a choice) or done; repeat (OR).",
+    ),
+    OpenApiParameter(
+        "reported", OpenApiTypes.BOOL, description="A player's report is waiting."
     ),
     OpenApiParameter(
         "q", OpenApiTypes.STR, description="Code or title (any language)."
@@ -147,6 +152,8 @@ def filter_cards(request: Request, qs: Any) -> Any:
         if not set(stands) <= set(ILLUSTRATION):
             raise ValidationError({"illustration": "todo, review or done"})
         qs = qs.filter(illustration__in=stands)
+    if (reported := _bool(request, "reported")) is not None:
+        qs = qs.filter(open_reports__gt=0) if reported else qs.filter(open_reports=0)
     if q := request.query_params.get("q", "").strip():
         qs = qs.filter(
             Q(code__icontains=q) | Q(translations__title__icontains=q)
@@ -303,6 +310,20 @@ class CardImageView(_CardView):
     @extend_schema(operation_id="cards_image_delete", responses=CardDetailSerializer)
     def delete(self, request: Request, slug: str, code: str) -> Response:
         card = services.clear_image(self.card(code), request.user)
+        return Response(_detail(request, card.pk))
+
+
+class CardReportsHandledView(_CardView):
+    @extend_schema(
+        operation_id="cards_reports_handled",
+        request=ReportsHandledRequestSerializer,
+        responses=CardDetailSerializer,
+    )
+    def post(self, request: Request, slug: str, code: str) -> Response:
+        s = ReportsHandledRequestSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        card = self.card(code)
+        play_services.handle_reports(card, s.validated_data["ids"])
         return Response(_detail(request, card.pk))
 
 
