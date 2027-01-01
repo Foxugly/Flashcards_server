@@ -45,7 +45,8 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   because the services enlarge them).
   They still come back 1.5 to 2 times too large: `resize.py` finds each swimmer and ball in the finished image and
   pastes it at its true size on its marker (all or none; a failure is a `scale` error, so a second try). A marker's
-  `bounce` = where it hit something: the arc is drawn there, by the code, never by the service.
+  `bounce` = where it hit something (shown there, with a burst and an arrow to the marker), `comes_from` = who sent it (an
+  arrow from them): drawn by the code, never by the service.
   **Series** (`batches.py`): the owner's `ImageBatch` draws up to 100 cards on two threads (scene checked by
   Claude first: a contradiction holds the card; three service failures in a row stop it); no card changes.
   `views.base.illustration_state` = todo / review / done; `cards/thumbs.py` = small images made on first use;

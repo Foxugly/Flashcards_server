@@ -34,7 +34,7 @@ LIMITS = {
     "z": (-10.0, 10.0),
 }
 ELEMENTS_MAX = 40
-OPTIONAL = {"size", "color", "bounce"}
+OPTIONAL = {"size", "color", "bounce", "comes_from"}
 #: Image services draw a head and shoulders larger than their figure (ChatGPT 1.8
 #: times, measured on two scenes): the figure is smaller by as much. Theirs for a
 #: whole body is right.
@@ -119,13 +119,13 @@ def parse(value: Any, known: list[Shape]) -> list[Marker]:
         size = number(size, "size", shapes.SIZE_LIMITS, _bad)
         words = text(item["text"], TEXT_MAX, "A marker's text", _bad)
         row = {"ref": ref, "kind": shape["key"], **place, "size": size, "text": words}
-        out.append({**row, **_color(item, _bad), **_bounce(item)})
+        out.append({**row, **_color(item, _bad), **_bounce(item), **_sender(item)})
     return out
 
 
 def _bounce(item: dict[str, Any]) -> dict[str, list[float]]:
-    """`{"bounce": [x, y, z]}`: where it was when it hit something; an arc goes from
-    there to the marker in the finished image (`resize`)."""
+    """`{"bounce": [x, y, z]}`: where it hit something. The finished image shows it
+    there, and an arrow from there to the marker (`resize`)."""
     if "bounce" not in item:
         return {}
     value = item["bounce"]
@@ -133,6 +133,17 @@ def _bounce(item: dict[str, Any]) -> dict[str, list[float]]:
         raise _bad("A bounce is a place: x, y, z.")
     pairs = zip(value, LIMITS.items(), strict=True)
     return {"bounce": [number(v, n, limit, _bad) for v, (n, limit) in pairs]}
+
+
+def _sender(item: dict[str, Any]) -> dict[str, str]:
+    """`{"comes_from": "A"}`: an arrow goes from that marker to it (none when there is
+    no such marker any more)."""
+    if "comes_from" not in item:
+        return {}
+    ref = item["comes_from"]
+    if not isinstance(ref, str) or ref not in tuple(string.ascii_uppercase):
+        raise _bad("What a marker comes from is a letter from A to Z.")
+    return {"comes_from": ref}
 
 
 def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
@@ -209,13 +220,16 @@ def described(view: field.View | None, placed: list[Marker]) -> list[dict[str, A
     for m in placed:
         row = {"ref": m["ref"], "kind": _called(m), "text": m["text"]}
         if view is not None:
-            x, y, _ = place(view, field.SIZE, m)
+            shown = m
+            if "bounce" in m:
+                shown = {**m, **dict(zip(LIMITS, m["bounce"], strict=True))}
+            x, y, _ = place(view, field.SIZE, shown)
             row["left"] = round(100 * x / field.SIZE[0])
             row["top"] = round(100 * y / field.SIZE[1])
-        if "bounce" in m:
-            row["arc"] = (
-                "The application draws a white arc and impact strokes from the place "
-                "where it bounced to it: they are wanted, never a fault."
+        if "bounce" in m or "comes_from" in m:
+            row["arrows"] = (
+                "The application draws orange arrows along its way, and a burst where "
+                "it hits something: they are wanted, never a fault."
             )
         out.append(row)
     return out

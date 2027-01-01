@@ -40,7 +40,7 @@ FAR, ROUND = 12, 3.5
 #: Wider than that, arms are spread: its height is not that of a head and shoulders.
 PLAIN = 1.6
 #: The arc: no backdrop has much of it, neither water nor nets nor lines.
-ARC, INK = "#ff7a00", "#1e1e1e"
+ARC, INK, BURST = "#ff8a1e", "#1e1e1e", "#fffbe6"
 
 
 @dataclass
@@ -91,8 +91,13 @@ def true_sizes(
     ]
     if lost:
         return None, lost
-    out = _rebuilt(image, empty, spots, factors)
-    _bounces(out, view, file.size, scale, placed)
+    where = _Where(view, file.size, scale)
+    for s in moved:
+        if "bounce" in s.marker:
+            # Drawn where nothing touches it, shown where it hits.
+            s.x, s.y, high = where.foot(_hit(s.marker))
+            factors[s.marker["ref"]] *= high / s.height
+    out = _rebuilt(image, empty, spots, factors, where)
     data = io.BytesIO()
     out.save(data, "JPEG", quality=92)
     return data.getvalue(), []
@@ -400,6 +405,7 @@ def _rebuilt(
     empty: Image.Image,
     spots: list[_Spot],
     factors: dict[str, float],
+    where: _Where,
 ) -> Image.Image:
     unit = image.width / 2048
     out = image.copy()
@@ -419,13 +425,20 @@ def _rebuilt(
     tint = _tint(image, empty, moved, drawn)
     for s in moved:
         _emptied(out, empty, s, drawn, still, tint)
-    for s in sorted(moved, key=lambda s: s.y):
+    trailed = False
+    # Far to near, then what hit something: over its impact.
+    for s in sorted(moved, key=lambda s: ("bounce" in s.marker, s.y)):
         ref = s.marker["ref"]
+        if "bounce" in s.marker and not trailed:
+            _trails(out, where, spots, factors)
+            trailed = True
         mask = _with_ripples(masks[ref], image, empty, s, unit)
         for other, theirs in masks.items():
             if other != ref:
                 mask = ImageChops.subtract(mask, theirs)
         _pasted(out, image, s, mask, factors[ref], unit)
+    if not trailed:
+        _trails(out, where, spots, factors)
     # Somebody standing in front stays in front.
     soft = still.filter(ImageFilter.GaussianBlur(unit))
     out.paste(image, (0, 0), ImageChops.multiply(soft, still))
@@ -543,71 +556,131 @@ def _pasted(
     out.paste(figure, (round(x), round(y)), shape)
 
 
-# --- where something bounced ----------------------------------------------------------
+# --- where something comes from and goes ----------------------------------------------
+
+Point = tuple[float, float]
 
 
-def _bounces(
-    out: Image.Image,
-    view: field.View,
-    size: Size,
-    scale: tuple[float, float],
-    placed: list[markers.Marker],
+@dataclass
+class _Where:
+    """From metres to the pixels of the image."""
+
+    view: field.View
+    size: Size
+    scale: tuple[float, float]
+
+    def foot(self, m: markers.Marker) -> tuple[float, float, float]:
+        """And its height there."""
+        x, y, metre = markers.place(self.view, self.size, m)
+        return x * self.scale[0], y * self.scale[1], metre * m["size"] * self.scale[1]
+
+    def middle(self, m: markers.Marker) -> tuple[Point, float]:
+        """And its radius."""
+        x, y, high = self.foot(m)
+        return (x, y - high / 2), high / 2
+
+
+def _hit(m: markers.Marker) -> markers.Marker:
+    x, y, z = m["bounce"]
+    return {**m, "x": x, "y": y, "z": z}
+
+
+def _trails(
+    out: Image.Image, where: _Where, spots: list[_Spot], factors: dict[str, float]
 ) -> None:
-    """An arc from where it bounced to where it is, and a mark of the impact."""
-
-    def middle(m: markers.Marker) -> tuple[float, float, float]:
-        """Of the thing, and its radius."""
-        x, y, metre = markers.place(view, size, m)
-        half = metre * m["size"] / 2
-        return x * scale[0], (y - half) * scale[1], half * scale[1]
-
-    for m in placed:
-        if "bounce" not in m:
-            continue
-        x, y, z = m["bounce"]
-        start = middle({**m, "x": x, "y": y, "z": z})
-        _arc(out, start, middle(m))
+    """An arrow from whoever sent it, the impact, an arrow to where it goes."""
+    known = {s.marker["ref"]: s for s in spots}
+    for m in (s.marker for s in spots):
+        at, radius = where.middle(_hit(m) if "bounce" in m else m)
+        sender = known.get(m.get("comes_from", ""))
+        if sender is not None and sender.marker is not m:
+            start = _hand(sender, factors.get(sender.marker["ref"], 1.0), at)
+            _arrow(out, start, at, 0.25, (1.5 * radius, 2.2 * radius))
+        if "bounce" in m:
+            _impact(out, at, radius)
+            _arrow(out, at, where.middle(m)[0], 0.15, (2.2 * radius, 0))
 
 
-def _arc(
-    out: Image.Image,
-    start: tuple[float, float, float],
-    end: tuple[float, float, float],
-) -> None:
-    (ax, ay, _), (bx, by, radius) = start, end
-    length = math.hypot(bx - ax, by - ay)
-    if length < 1.5 * radius:
-        return
+def _hand(s: _Spot, factor: float, target: Point) -> Point:
+    """The point of somebody nearest to what they sent, splashes left out."""
+    if s.mask is None:
+        return s.x, s.y - 0.75 * s.height
+    left, top, right, bottom = s.box()
+    dx, dy = s.window[:2]
+    shape = s.mask.crop((left - dx, top - dy, right - dx, bottom - dy))
+    best: tuple[float, Point] | None = None
+    for row in range(max(1, round(0.75 * shape.height))):
+        ends = shape.crop((0, row, shape.width, row + 1)).getbbox()
+        for column in (ends[0], ends[2]) if ends else ():
+            x = s.x + (column - shape.width / 2) * factor
+            y = s.y + (row - shape.height) * factor
+            away = math.hypot(x - target[0], y - target[1])
+            if best is None or away < best[0]:
+                best = away, (x, y)
+    return best[1] if best else (s.x, s.y - 0.75 * s.height)
+
+
+def _inked(out: Image.Image, shape: list[Point], fill: str, line: float) -> None:
+    """A polygon with a dark outline, smooth."""
     fine = 4
-    line = max(2.0, out.width / 500)
-    margin = length + 4 * radius + 4 * line
-    left, top = int(min(ax, bx) - margin), int(min(ay, by) - margin)
-    wide = int(abs(ax - bx) + 2 * margin), int(abs(ay - by) + 2 * margin)
+    xs, ys = zip(*shape, strict=True)
+    left, top = int(min(xs) - 2 * line), int(min(ys) - 2 * line)
+    wide = int(max(xs) - left + 3 * line), int(max(ys) - top + 3 * line)
     layer = Image.new("RGBA", (wide[0] * fine, wide[1] * fine))
+    points = [((x - left) * fine, (y - top) * fine) for x, y in shape]
     d = ImageDraw.Draw(layer)
-
-    def at(x: float, y: float) -> tuple[float, float]:
-        return (x - left) * fine, (y - top) * fine
-
-    # It rises, then falls: a curve through a point above the middle.
-    cx, cy = (ax + bx) / 2, (ay + by) / 2 - max(0.7 * abs(bx - ax), 0.25 * length)
-    points = []
-    for i in range(41):
-        t = i / 40
-        x = (1 - t) ** 2 * ax + 2 * t * (1 - t) * cx + t * t * bx
-        y = (1 - t) ** 2 * ay + 2 * t * (1 - t) * cy + t * t * by
-        if math.hypot(x - bx, y - by) > radius + 1.5 * line:
-            points.append(at(x, y))
-    towards = math.atan2(cy - ay, cx - ax)
-    rays = [
-        [
-            at(ax + r * math.cos(towards + turn), ay + r * math.sin(towards + turn))
-            for r in (0.9 * radius, 1.9 * radius)
-        ]
-        for turn in (1.2, 2.0, -1.2, -2.0, math.pi)
-    ]
-    for color, width in ((INK, 2.0 * line), (ARC, line)):
-        for stroke in (points, *rays):
-            d.line(stroke, fill=color, width=round(width * fine), joint="curve")
+    d.polygon(points, fill=fill)
+    d.line([*points, *points[:2]], fill=INK, width=round(line * fine), joint="curve")
     layer = layer.resize(wide, Image.Resampling.LANCZOS)
     out.paste(layer, (left, top), layer)
+
+
+def _arrow(
+    out: Image.Image, a: Point, b: Point, rise: float, gaps: tuple[float, float]
+) -> None:
+    """A curved arrow, thin where it starts; `gaps`: left free at both ends. Same
+    drawing in the editor (`decor-markers.ts`)."""
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    wide = min(out.width / 190, length / 9)
+    if length - sum(gaps) < 4 * wide or wide < 1:
+        return
+    control = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - rise * length
+
+    def at(t: float) -> Point:
+        x, y = (
+            (1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * r
+            for p, q, r in zip(a, control, b, strict=True)
+        )
+        return x, y
+
+    line = [
+        p
+        for p in (at(i / 200) for i in range(201))
+        if math.hypot(p[0] - a[0], p[1] - a[1]) >= gaps[0]
+        and math.hypot(p[0] - b[0], p[1] - b[1]) >= gaps[1]
+    ]
+    tip = line[-1]
+    shaft = [p for p in line if math.hypot(p[0] - tip[0], p[1] - tip[1]) >= 2.6 * wide]
+    if len(shaft) < 3:
+        return
+    sides: tuple[list[Point], list[Point]] = ([], [])
+    for i, (p, q) in enumerate(zip(shaft, shaft[1:], strict=False)):
+        angle = math.atan2(q[1] - p[1], q[0] - p[0])
+        half = wide * (0.15 + 0.35 * i / (len(shaft) - 2))
+        nx, ny = -math.sin(angle) * half, math.cos(angle) * half
+        sides[0].append((p[0] + nx, p[1] + ny))
+        sides[1].append((p[0] - nx, p[1] - ny))
+    neck = shaft[-1]
+    angle = math.atan2(tip[1] - neck[1], tip[0] - neck[0])
+    nx, ny = -math.sin(angle) * 1.25 * wide, math.cos(angle) * 1.25 * wide
+    head = [(neck[0] + nx, neck[1] + ny), tip, (neck[0] - nx, neck[1] - ny)]
+    _inked(out, [*sides[0], *head, *reversed(sides[1])], ARC, max(1.5, wide / 6))
+
+
+def _impact(out: Image.Image, at: Point, radius: float) -> None:
+    star = []
+    for i in range(20):
+        r = radius * (1.3 if i % 2 else 2.3 if i % 4 else 1.9)
+        turn = math.pi * i / 10
+        star.append((at[0] + r * math.cos(turn), at[1] + r * math.sin(turn)))
+    _inked(out, star, BURST, max(1.0, out.width / 1400))
