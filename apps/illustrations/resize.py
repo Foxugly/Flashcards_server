@@ -37,6 +37,9 @@ SCALES = (0.25, 1.3)
 #: How far from its marker a ball is looked for, and how much too large it may be (in
 #: its true height).
 FAR, ROUND = 12, 3.5
+#: How much larger than at its marker a thing may be where it hits: beyond, that place
+#: is against the camera.
+NEARER = 4
 #: Wider than that, arms are spread: its height is not that of a head and shoulders.
 PLAIN = 1.6
 #: The arc: no backdrop has much of it, neither water nor nets nor lines.
@@ -95,7 +98,13 @@ def true_sizes(
     for s in moved:
         if "bounce" in s.marker:
             # Drawn where nothing touches it, shown where it hits.
-            s.x, s.y, high = where.foot(_hit(s.marker))
+            s.x, s.y, high = where.foot(markers.hit(s.marker))
+            if not (
+                0 < high <= NEARER * s.height
+                and 0 <= s.x <= image.width
+                and 0 <= s.y <= image.height
+            ):
+                return None, [s.marker["ref"]]
             factors[s.marker["ref"]] *= high / s.height
     out = _rebuilt(image, empty, spots, factors, where)
     data = io.BytesIO()
@@ -580,18 +589,13 @@ class _Where:
         return (x, y - high / 2), high / 2
 
 
-def _hit(m: markers.Marker) -> markers.Marker:
-    x, y, z = m["bounce"]
-    return {**m, "x": x, "y": y, "z": z}
-
-
 def _trails(
     out: Image.Image, where: _Where, spots: list[_Spot], factors: dict[str, float]
 ) -> None:
     """An arrow from whoever sent it, the impact, an arrow to where it goes."""
     known = {s.marker["ref"]: s for s in spots}
     for m in (s.marker for s in spots):
-        at, radius = where.middle(_hit(m) if "bounce" in m else m)
+        at, radius = where.middle(markers.hit(m))
         sender = known.get(m.get("comes_from", ""))
         if sender is not None and sender.marker is not m:
             start = _hand(sender, factors.get(sender.marker["ref"], 1.0), at)
@@ -626,6 +630,8 @@ def _inked(out: Image.Image, shape: list[Point], fill: str, line: float) -> None
     xs, ys = zip(*shape, strict=True)
     left, top = int(min(xs) - 2 * line), int(min(ys) - 2 * line)
     wide = int(max(xs) - left + 3 * line), int(max(ys) - top + 3 * line)
+    if wide[0] > out.width or wide[1] > out.height:
+        return  # never more memory than the picture needs
     layer = Image.new("RGBA", (wide[0] * fine, wide[1] * fine))
     points = [((x - left) * fine, (y - top) * fine) for x, y in shape]
     d = ImageDraw.Draw(layer)
