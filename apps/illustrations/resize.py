@@ -535,7 +535,7 @@ def _arc(
         return (x - left) * fine, (y - top) * fine
 
     # It rises, then falls: a curve through a point above the middle.
-    cx, cy = (ax + bx) / 2, (ay + by) / 2 - 0.7 * length
+    cx, cy = (ax + bx) / 2, (ay + by) / 2 - max(0.7 * abs(bx - ax), 0.25 * length)
     points = []
     for i in range(41):
         t = i / 40
