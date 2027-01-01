@@ -99,20 +99,43 @@ def test_a_ball_drawn_far_from_its_marker_is_not_taken_for_a_swimmer() -> None:
     assert seen(image, near)[0] == pytest.approx(x, abs=5)
 
 
-def test_an_arc_shows_the_bounce() -> None:
+def orange(i: Image.Image) -> int:
+    return sum(
+        r > 230 and 110 < g < 165 and b < 60 for r, g, b in i.get_flattened_data()
+    )
+
+
+def test_a_ball_is_shown_where_it_hits_with_an_arrow_to_its_marker() -> None:
     hit = {**BALL_C, "bounce": [5.8, 12.0, 0.5]}
     plain, _ = sized(drawn(A, B, BALL_C), A, B, BALL_C)
     image, _ = sized(drawn(A, B, hit), A, B, hit)
     assert plain is not None and image is not None
-
-    def orange(i: Image.Image) -> int:
-        return sum(
-            r > 230 and 90 < g < 150 and b < 40 for r, g, b in i.get_flattened_data()
-        )
-
     assert orange(image) > orange(plain) + 100
+    x, y, metre = markers.place(
+        VIEWED, SIZE, *dressed({**BALL_C, "x": 5.8, "y": 12.0, "z": 0.5})
+    )
+    r, g, b = image.getpixel((round(x), round(y - 0.11 * metre)))
+    assert r > 200 and g > 160 and b < 90  # the ball, at the impact
     (row,) = markers.described(VIEWED, dressed(hit))
-    assert "arc" in row
+    assert row["left"] == round(100 * x / SIZE[0]) and "arrows" in row
+
+
+def test_an_arrow_goes_from_the_sender_to_the_ball() -> None:
+    plain, _ = sized(drawn(A, B, BALL_C), A, B, BALL_C)
+    for sender, more in (("A", 60), ("Z", -1)):  # Z: gone since
+        sent = {**BALL_C, "comes_from": sender}
+        image, lost = sized(drawn(A, B, sent), A, B, sent)
+        assert plain is not None and image is not None and not lost
+        assert orange(image) > orange(plain) + more
+        assert more > 0 or orange(image) == orange(plain)
+
+
+def test_a_sender_is_a_letter() -> None:
+    known = markers.shapes_of(services.Collection())
+    assert markers.parse([{**A, "comes_from": "B"}], known)[0]["comes_from"] == "B"
+    for bad in (None, "b", "AB", 3):
+        with pytest.raises(ServiceError):
+            markers.parse([{**A, "comes_from": bad}], known)
 
 
 @pytest.mark.parametrize("bad", [None, [1, 2], [1, 2, 99], ["a", 1, 1]])

@@ -4378,6 +4378,9 @@ components:
             format: double
           maxItems: 3
           minItems: 3
+        comes_from:
+          type: string
+          maxLength: 1
       required:
       - kind
       - ref

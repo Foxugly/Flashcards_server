@@ -68,10 +68,13 @@ class MarkerSerializer(serializers.Serializer[Any]):
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
     #: `#rrggbb` of its figure in the editor (pink when absent); never in the image.
     color = serializers.CharField(max_length=7, required=False)
-    #: [x, y, z] where it bounced: an arc goes from there to it in the image.
+    #: [x, y, z] where it hit something: the image shows it there, and an arrow from
+    #: there to the marker.
     bounce = serializers.ListField(
         child=serializers.FloatField(), min_length=3, max_length=3, required=False
     )
+    #: The `ref` of whoever sent it: an arrow goes from them to it in the image.
+    comes_from = serializers.CharField(max_length=1, required=False)
 
 
 class MarkerShapeSerializer(serializers.Serializer[Any]):
