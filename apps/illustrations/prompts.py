@@ -1,4 +1,4 @@
-"""The texts sent to Gemini (images) and to Claude (rewriting a scene).
+"""The texts sent to the image service and to Claude (rewriting a scene).
 
 `generation` builds the same text as the SPA's `fullImagePrompt` (« Copier le prompt
 complet »), with French headings: the scenes and guidelines are written in French.
@@ -73,11 +73,13 @@ def on_decor(
     """The scene drawn on a finished backdrop; `problems` = faults of a first try;
     `markers` = what each marker of the second image stands for; `places` = where the
     objects of the backdrop are (`legend.words`)."""
+    again = _section(
+        "Erreurs d'un premier essai, à ne pas refaire",
+        "\n".join(f"- {p}" for p in problems),
+    )
     if markers:
-        about = text(collection, "markers")
-        guide = _section("Repères, à respecter strictement", f"{about}\n\n{markers}")
-    else:
-        guide = text(collection, "scale") if scaled else ""
+        return _on_markers(collection, scene, markers, again)
+    guide = text(collection, "scale") if scaled else ""
     return _join(
         text(collection, "on_decor"),
         text(collection, "keep_lines"),
@@ -87,12 +89,30 @@ def on_decor(
         SIDES,
         _places(places),
         _section("Scène à illustrer", scene),
-        text(collection, "marked_scene" if markers else "only_the_scene"),
+        text(collection, "only_the_scene"),
         _section("À éviter", collection.image_avoid),
+        again,
+    )
+
+
+def _on_markers(collection: Collection, scene: str, markers: str, again: str) -> str:
+    """Short on purpose: the two images show the backdrop and the places. Describing
+    them again in words made the services move people."""
+    count = len(markers.splitlines())
+    only = f"Il y a exactement {count} repère(s) dans la liste : n'ajoute personne."
+    return _join(
+        text(collection, "on_decor"),
         _section(
-            "Erreurs d'un premier essai, à ne pas refaire",
-            "\n".join(f"- {p}" for p in problems),
+            "Repères, à respecter strictement",
+            f"{text(collection, 'markers')}\n\n**Liste**\n\n{markers}\n\n{only}",
         ),
+        text(collection, "keep_lines"),
+        SIDES,
+        _section("Scène à illustrer", scene),
+        text(collection, "marked_scene"),
+        collection.image_guidelines.strip(),
+        _section("À éviter", collection.image_avoid),
+        again,
     )
 
 

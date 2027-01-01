@@ -10,11 +10,11 @@ import json
 import logging
 from typing import Any
 
-from django.conf import settings
 from django.db import transaction
 
-from apps.ai import gemini
+from apps.ai import images
 from apps.ai.client import call_json
+from apps.ai.image_types import ImageAIError
 from apps.ai.usage import recorder
 from apps.cards.images import clean_generated
 from apps.cards.models import Flashcard
@@ -168,7 +168,7 @@ def _reserve(row: CardImage) -> CardImage:
     if CardImage.objects.filter(card=row.card, state=CardImage.RUNNING).exists():
         raise jobs.already_running()
     row.state = CardImage.RUNNING
-    row.model = settings.GEMINI_IMAGE_MODEL
+    row.model = images.model()
     row.save()
     return row
 
@@ -187,18 +187,40 @@ def _kind(row: CardImage) -> str:
 
 
 def _ask(row: CardImage, image: Any, plan: Any) -> tuple[Any, str]:
-    """One billed Gemini call: the cleaned file and the model's name."""
-    result = gemini.generate(row.prompt, image=image, plan=plan)
+    """One billed call: the cleaned file and the model's name."""
+    result = images.generate(row.prompt, image=image, plan=plan)
     # The call may last minutes: the database may have dropped the connection.
     refresh_connection()
     jobs.bill(row.created_by, row.card.collection, result, _kind(row), "ok")
     return jobs.cleaned(result, clean_generated), result.model[:80]
 
 
-def _draw(row: CardImage) -> None:
+def _backdrop(version: DecorImage) -> tuple[bytes, str]:
+    backdrop = jobs.attachment(version.file)
+    if backdrop is None:
+        raise ImageAIError("image_ai_refused")
+    return backdrop
+
+
+def sources(row: CardImage) -> tuple[Any, Any]:
+    """The images sent with the prompt: the one to change or draw on, and the guide
+    or the reference plan."""
+    version = row.decor_image
     source = jobs.attachment(row.parent.file) if row.parent is not None else None
-    plan = jobs.attachment(row.card.collection.image_plan)
-    content, row.model = _ask(row, source, plan)
+    if version is None:
+        return source, jobs.attachment(row.card.collection.image_plan)
+    if row.parent is not None:
+        return source, None
+    backdrop = _backdrop(version)
+    view = version.camera()
+    if row.markers and view is not None:
+        placed = markers.shaped(row.card.collection, row.markers)
+        return backdrop, markers.attachment(view, backdrop[0], placed)
+    return backdrop, decors.scale_image(version)
+
+
+def _draw(row: CardImage) -> None:
+    content, row.model = _ask(row, *sources(row))
     jobs.finish(row, content)
 
 
@@ -207,19 +229,12 @@ def _draw_on_decor(row: CardImage) -> None:
     the two is kept, with what is still wrong. A retouch is checked, never redone."""
     version = row.decor_image
     assert version is not None  # noqa: S101 - see `_run`
-    backdrop = jobs.attachment(version.file)
-    if backdrop is None:
-        raise gemini.GeminiError("image_ai_refused")
     if row.parent is not None:
-        content, row.model = _ask(row, jobs.attachment(row.parent.file), None)
+        backdrop = _backdrop(version)
+        content, row.model = _ask(row, *sources(row))
         _keep(row, content, _examined(row, content, backdrop[0]))
         return
-    view = version.camera()
-    if row.markers and view is not None:
-        placed = markers.shaped(row.card.collection, row.markers)
-        guide = markers.attachment(view, backdrop[0], placed)
-    else:
-        guide = decors.scale_image(version)
+    backdrop, guide = sources(row)
     content, row.model = _ask(row, backdrop, guide)
     verdict = _examined(row, content, backdrop[0])
     faults = review.errors(verdict.problems)
@@ -230,7 +245,7 @@ def _draw_on_decor(row: CardImage) -> None:
         )
         try:
             again, row.model = _ask(row, backdrop, guide)
-        except gemini.GeminiError as exc:
+        except ImageAIError as exc:
             # The first image is paid and usable: keep it.
             LOGGER.warning("Second try of card image %s: %s", row.pk, exc.code)
             refresh_connection()

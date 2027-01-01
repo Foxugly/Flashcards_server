@@ -30,7 +30,7 @@ Without `DB_ENGINE` the API uses SQLite; without `REDIS_URL` (DEV only) a local-
 
 ## Illustrations
 
-The card editor generates, retouches and picks card images with Gemini (Nano Banana). They can
+The card editor generates, retouches and picks card images with OpenAI or Gemini (`IMAGE_AI_PROVIDER`). They can
 also be made with Claude Code: [docs/illustrations-nano-banana.md](docs/illustrations-nano-banana.md).
 
 ## API

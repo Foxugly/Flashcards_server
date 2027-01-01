@@ -7,14 +7,14 @@ import logging
 from functools import partial
 from typing import Any
 
-from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from apps.ai import gemini
+from apps.ai import images
+from apps.ai.image_types import ImageAIError
 from apps.audit.recorder import ChangeRecorder
 from apps.cards.images import clean_generated, clean_image
 from apps.collections_app.errors import ServiceError, forbidden
@@ -256,7 +256,7 @@ def start_decor(decor: Decor, actor: Any) -> DecorImage:
         view=view,
         terrain=terrain.snapshot(land),
         base_name=decor.base.name or "",
-        model=settings.GEMINI_IMAGE_MODEL,
+        model=images.model(),
         created_by=actor,
     )
     pk = row.pk
@@ -280,7 +280,7 @@ def _draw(row: DecorImage) -> None:
     else:
         attached = jobs.attachment(decor.base)
         if attached is None:  # the drawing was removed meanwhile
-            raise gemini.GeminiError("image_ai_refused")
+            raise ImageAIError("image_ai_refused")
         # The marks are on the part that is kept: it must not be cut differently.
         base = (photo.framed(attached[0]), "image/jpeg") if view else attached
     said = prompts.decor(
@@ -289,7 +289,7 @@ def _draw(row: DecorImage) -> None:
         photo=bool(row.base_name),
         places=legend.words(legend.places(view)),
     )
-    result = gemini.generate(said, image=base)
+    result = images.generate(said, image=base)
     refresh_connection()
     jobs.bill(row.created_by, decor.collection, result, "generate_decor", "ok")
     content = jobs.cleaned(result, clean_generated)

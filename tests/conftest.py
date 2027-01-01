@@ -8,6 +8,7 @@ def _ai_in_line(settings):
 
 
 @pytest.fixture(autouse=True)
-def _no_gemini_key(settings):
+def _no_image_key(settings):
     """A key in the developer's environment must never reach a test (paid calls)."""
-    settings.GEMINI_API_KEY = ""
+    settings.GEMINI_API_KEY = settings.OPENAI_API_KEY = ""
+    settings.IMAGE_AI_PROVIDER = "gemini"

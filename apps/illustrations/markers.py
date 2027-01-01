@@ -2,9 +2,9 @@
 
 A marker is a letter (`ref`), a place on the field in metres (`field`'s axes; `z` =
 height above its level), a text that says what it stands for and maybe a colour. The
-picture sent to Gemini shows a pink figure at each place, at the right size, with its
-letter; the prompt says what each letter is. The colour only helps the editor on the
-screen: figures in natural colours, or their letters, were left in the image.
+picture sent to the image service shows a pink figure at each place with its letter;
+the prompt says what each letter is. The colour only helps the editor on the screen:
+figures in natural colours, or their letters, were left in the image.
 """
 
 from __future__ import annotations
@@ -34,6 +34,10 @@ LIMITS = {
     "z": (-10.0, 10.0),
 }
 ELEMENTS_MAX = 40
+#: Image services draw a head and shoulders larger than their figure (ChatGPT 1.8
+#: times, measured on two scenes): the figure is smaller by as much. Theirs for a
+#: whole body is right.
+ENLARGED = 1.8
 PINK, INK = "#ff2fd0", "#400030"
 
 
@@ -199,6 +203,16 @@ def described(view: field.View | None, placed: list[Marker]) -> list[dict[str, A
     return out
 
 
+def _compensated(m: Marker, split: bool) -> Marker:
+    """Smaller when the water hides the body and less than a metre shows."""
+    cut = any(b < 0 for part in m["shape"]["parts"] for _, b in part)
+    above = max(m["z"], 0.0)
+    if split or not m["level"]["hides"] or not cut or m["size"] + above >= 1:
+        return m
+    z = above / ENLARGED if above else m["z"]
+    return {**m, "size": m["size"] / ENLARGED, "z": z}
+
+
 def _figure(d: ImageDraw.ImageDraw, m: Marker, p: field.Point, split: bool) -> float:
     """Draw it; the height of its top, where the letter goes."""
     x, y, metre = p
@@ -222,10 +236,12 @@ def draw(view: field.View, backdrop: Image.Image, placed: list[Marker]) -> Image
     cam = field.Camera(view, image.size)
     tops = []
     for m in sorted(placed, key=lambda m: -cam.depth(_at(view, m))):
+        m = _compensated(m, view.split)
         p = cam.project(_at(view, m))
         tops.append((m["ref"], p[0], _figure(d, m, p, view.split)))
     # The letters last: no figure may hide one, and they do not cover each other.
-    r = image.width / 80
+    # Small: a white disc as large as a head would be taken for one.
+    r = image.width / 125
     font = ImageFont.load_default(r * 1.6)
     taken: list[tuple[float, float]] = []
     for ref, x, top in sorted(tops, key=lambda t: t[2]):

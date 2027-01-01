@@ -10,7 +10,7 @@ import pytest
 from django.core.files.storage import default_storage
 from django.utils import timezone
 
-from apps.ai import gemini
+from apps.ai.image_types import ImageAIError
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
 from apps.cards import thumbs
@@ -194,7 +194,7 @@ def test_a_card_that_cannot_be_drawn_says_why(env, fake, scenes, start) -> None:
 
 
 def test_three_failures_in_a_row_stop_the_batch(env, fake, scenes, start) -> None:  # noqa: F811
-    fake.error = gemini.GeminiError("image_ai_unavailable")
+    fake.error = ImageAIError("image_ai_unavailable")
     batch = start(make(env[0], env[2], 5))
     assert batch.state == "failed" and len(fake.calls) == 3
     assert [s for _, s in states(batch)] == ["failed"] * 3 + ["waiting"] * 2

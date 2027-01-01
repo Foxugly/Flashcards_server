@@ -11,11 +11,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
+from apps.ai import images
 from apps.cards.models import Flashcard
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
@@ -50,7 +50,7 @@ def mark_stale(collection: Collection) -> None:
 @transaction.atomic
 def start(collection: Collection, actor: Any, codes: list[str]) -> ImageBatch:
     _require_owner(actor, collection)
-    if not settings.GEMINI_API_KEY:
+    if not images.configured():
         raise ServiceError(
             "image_ai_not_configured", "The image service is not configured.", 503
         )

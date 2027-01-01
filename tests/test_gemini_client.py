@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from apps.ai import gemini
+from apps.ai.image_types import AIImage, ImageAIError
 
 KEY = "secret-gemini-key"
 OK = {
@@ -99,7 +100,7 @@ def test_image_is_sent_inline(server) -> None:
 
 def test_last_image_block_wins_and_usage_adds_thoughts(server) -> None:
     image = gemini.generate("x")
-    assert image == gemini.GeminiImage(b"last", "gemini-nano-banana-3", 300, 1800)
+    assert image == AIImage(b"last", "gemini-nano-banana-3", 300, 1800)
 
 
 NO_IMAGE = {**OK, "steps": [{"type": "model_output", "content": []}]}
@@ -135,7 +136,7 @@ def test_errors(server, caplog, reply, code, billed) -> None:
     server.replies = [reply]
     with (
         caplog.at_level(logging.DEBUG),
-        pytest.raises(gemini.GeminiError) as exc,
+        pytest.raises(ImageAIError) as exc,
     ):
         gemini.generate("x")
     assert exc.value.code == code
@@ -147,7 +148,7 @@ def test_errors(server, caplog, reply, code, billed) -> None:
 
 def test_no_key_makes_no_call(server, settings) -> None:
     settings.GEMINI_API_KEY = ""
-    with pytest.raises(gemini.GeminiError) as exc:
+    with pytest.raises(ImageAIError) as exc:
         gemini.generate("x")
     assert exc.value.code == "image_ai_not_configured" and not server.requests
 
@@ -158,6 +159,6 @@ def test_retries_once_on_429_and_503(server, status) -> None:
     assert gemini.generate("x").data == b"last"
     server.requests.clear()
     server.replies = [httpx.Response(status)]
-    with pytest.raises(gemini.GeminiError) as exc:
+    with pytest.raises(ImageAIError) as exc:
         gemini.generate("x")
     assert exc.value.code == "image_ai_unavailable" and len(server.requests) == 2

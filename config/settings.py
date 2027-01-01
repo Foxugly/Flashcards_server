@@ -218,8 +218,17 @@ ANTHROPIC_TIMEOUT_SECONDS = float(_env("ANTHROPIC_TIMEOUT_SECONDS", "40"))
 ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS = float(
     _env("ANTHROPIC_BACKGROUND_TIMEOUT_SECONDS", "300")
 )
-# Gemini « Nano Banana » (card illustrations), always on a background thread.
+# Card illustrations, always on a background thread: "gemini" (« Nano Banana ») or
+# "openai"; then Gemini, when it has a key, draws what OpenAI cannot (`apps/ai/images`).
 # No key = 503 image_ai_not_configured; the gallery itself still works.
+IMAGE_AI_PROVIDER = _env("IMAGE_AI_PROVIDER", "gemini")
+if IMAGE_AI_PROVIDER not in ("gemini", "openai"):
+    raise ImproperlyConfigured("IMAGE_AI_PROVIDER is gemini or openai")
+OPENAI_API_KEY = _env("OPENAI_API_KEY")
+OPENAI_IMAGE_MODEL = _env("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
+OPENAI_IMAGE_SIZE = _env("OPENAI_IMAGE_SIZE", "2048x1152")
+OPENAI_IMAGE_QUALITY = _env("OPENAI_IMAGE_QUALITY", "high")
+OPENAI_IMAGE_TIMEOUT_SECONDS = float(_env("OPENAI_IMAGE_TIMEOUT_SECONDS", "150"))
 GEMINI_API_KEY = _env("GEMINI_API_KEY")
 GEMINI_IMAGE_MODEL = _env("GEMINI_IMAGE_MODEL", "gemini-nano-banana-3")
 GEMINI_IMAGE_SIZE = _env("GEMINI_IMAGE_SIZE", "2K")

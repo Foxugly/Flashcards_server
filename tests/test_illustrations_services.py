@@ -18,6 +18,7 @@ from PIL import Image
 from apps.ai import client as ai_client
 from apps.ai import gemini
 from apps.ai.client import AIBadOutput
+from apps.ai.image_types import AIImage, ImageAIError
 from apps.ai.models import AIUsage
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
@@ -46,15 +47,13 @@ class FakeGemini:
         self.error: Exception | None = None
         self.during: Any = None
 
-    def __call__(
-        self, prompt: str, *, image: Any = None, plan: Any = None
-    ) -> gemini.GeminiImage:
+    def __call__(self, prompt: str, *, image: Any = None, plan: Any = None) -> AIImage:
         self.calls.append({"prompt": prompt, "image": image, "plan": plan})
         if self.during:
             self.during()
         if self.error:
             raise self.error
-        return gemini.GeminiImage(self.data, "gemini-nano-banana-3", 300, 1800)
+        return AIImage(self.data, "gemini-nano-banana-3", 300, 1800)
 
 
 @pytest.fixture
@@ -194,8 +193,8 @@ def test_four_at_a_time_in_a_collection(env, card, fake) -> None:
 
 @pytest.mark.parametrize("billed", [True, False])
 def test_failed_call_marks_the_row(env, card, fake, run, billed) -> None:
-    usage = gemini.GeminiImage(b"", "gemini-nano-banana-3", 300, 20)
-    fake.error = gemini.GeminiError("image_ai_refused", usage=usage if billed else None)
+    usage = AIImage(b"", "gemini-nano-banana-3", 300, 20)
+    fake.error = ImageAIError("image_ai_refused", usage=usage if billed else None)
     row = run(services.start_generation, card, env[2])
     assert (row.state, row.error, row.file.name) == ("failed", "image_ai_refused", "")
     assert row.finished_at is not None
