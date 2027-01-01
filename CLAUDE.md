@@ -28,7 +28,8 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   translation of a card or of the missing category names.
 - `apps/illustrations`: `CardImage`, the gallery of a card (deck, upload, generated, retouched).
   Files are deleted only by `cards.services.delete_gallery_image` and `decors.delete_image`.
-  Gemini (`apps/ai/gemini.py`, Interactions API over httpx, `store: false`) draws the saved scene or
+  The image service (`apps/ai/images.py`: `IMAGE_AI_PROVIDER` = `gemini`, the default, or `openai` with Gemini as
+  fallback; nothing stored there) draws the saved scene or
   retouches an image on a background thread; `adapt_scene` = Claude rewrites the scene (nothing saved).
   A row `running` for 20 min is marked failed (`interrupted`). `Flashcard.image` stays the only source
   of the displayed image: only `cards.services.use_image` switches it (logged, no file copy).
@@ -39,7 +40,9 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   it, then checked (`review.py`: lines by code, people by Claude), with one automatic second try.
   Design: `docs/superpowers/specs/2026-12-25-decors-design.md`.
   **Left and right** are always those of the picture (`prompts.SIDES`); where the goal, the table… are comes from
-  the decor's camera (`legend.py`), goes to Gemini and Claude and wins over what the texts say.
+  the decor's camera (`legend.py`), goes to the image service and Claude and wins over what the texts say
+  (not with markers: `prompts._on_markers` stays short, and `markers.ENLARGED` draws swimmers smaller than life
+  because the services enlarge them).
   **Series** (`batches.py`): the owner's `ImageBatch` draws up to 100 cards on two threads (scene checked by
   Claude first: a contradiction holds the card; three service failures in a row stop it); no card changes.
   `views.base.illustration_state` = todo / review / done; `cards/thumbs.py` = small images made on first use;
@@ -93,9 +96,10 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   after the prompt with every generation and retouch; a wrong plan makes every image wrong.
   The same file loads the `decors` (images in `data/image-prompts/decors/`, never validated by the
   command) and `card_decors`; codes match by number (WP-06 = WP-006).
-- Illustrations: in the card editor (`GEMINI_API_KEY` in SSM, about $0.07 an image, `THROTTLE_AI_IMAGE`),
+- Illustrations: in the card editor (`GEMINI_API_KEY`, `OPENAI_API_KEY` in SSM, `THROTTLE_AI_IMAGE`; `manage.py try_image`
+  draws a card into a file to compare the two),
   or from Claude Code with the `nano-banana` MCP server: `docs/illustrations-nano-banana.md`. Tests
-  never call Gemini (`tests/conftest.py` empties the key).
+  never call them (`tests/conftest.py` empties the keys).
 
 ## Ops (live since 2026-12-06)
 

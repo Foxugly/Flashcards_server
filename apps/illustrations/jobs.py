@@ -8,10 +8,10 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
-from django.conf import settings
 from django.utils import timezone
 
-from apps.ai import gemini
+from apps.ai import images
+from apps.ai.image_types import AIImage, ImageAIError
 from apps.ai.models import AIUsage
 from apps.collections_app.errors import ServiceError
 from apps.collections_app.models import Collection
@@ -49,7 +49,7 @@ def already_running() -> ServiceError:
 def require_room(collection: Collection) -> None:
     """Inside a transaction. One start at a time per collection: a double click must
     not bill twice."""
-    if not settings.GEMINI_API_KEY:
+    if not images.configured():
         raise ServiceError(
             "image_ai_not_configured", "The image service is not configured.", 503
         )
@@ -66,9 +66,7 @@ def attachment(file: Any) -> tuple[bytes, str] | None:
         return f.read(), mimetypes.guess_type(file.name)[0] or "image/jpeg"
 
 
-def bill(
-    user: Any, collection: Any, usage: gemini.GeminiImage, kind: str, outcome: str
-) -> None:
+def bill(user: Any, collection: Any, usage: AIImage, kind: str, outcome: str) -> None:
     AIUsage.objects.create(
         user=user,
         collection=collection,
@@ -80,12 +78,12 @@ def bill(
     )
 
 
-def cleaned(result: gemini.GeminiImage, clean: Callable[[bytes], Any]) -> Any:
+def cleaned(result: AIImage, clean: Callable[[bytes], Any]) -> Any:
     try:
         return clean(result.data)
     except ServiceError as exc:
-        LOGGER.warning("Gemini returned an unusable image: %s", exc.detail)
-        raise gemini.GeminiError("image_ai_refused") from exc
+        LOGGER.warning("The image service returned an unusable image: %s", exc.detail)
+        raise ImageAIError("image_ai_refused") from exc
 
 
 def finish(row: Any, content: Any, fields: tuple[str, ...] = ()) -> None:
@@ -100,7 +98,7 @@ def guarded(row: Any, job: Callable[[], None], *, kind: str) -> None:
     """Run the job; whatever happens, never a row stuck running."""
     try:
         job()
-    except gemini.GeminiError as exc:
+    except ImageAIError as exc:
         refresh_connection()
         if exc.usage is not None:
             owner = row.card if isinstance(row, CardImage) else row.decor

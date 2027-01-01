@@ -10,11 +10,12 @@ import base64
 import binascii
 import logging
 import time
-from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from django.conf import settings
+
+from apps.ai.image_types import AIImage, ImageAIError
 
 logger = logging.getLogger(__name__)
 
@@ -22,24 +23,6 @@ URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 #: Refused before any work (rate limit, overload): not billed, worth one retry.
 RETRYABLE = {429, 503}
 RETRY_DELAY_SECONDS = 5.0
-
-
-@dataclass(frozen=True)
-class GeminiImage:
-    data: bytes
-    model: str
-    input_tokens: int
-    #: Image + text + thinking, all billed as output.
-    output_tokens: int
-
-
-class GeminiError(Exception):
-    """`code` is the stable API code; `usage` is set when Gemini answered (billed)."""
-
-    def __init__(self, code: str, *, usage: GeminiImage | None = None) -> None:
-        super().__init__(code)
-        self.code = code
-        self.usage = usage
 
 
 def _client() -> httpx.Client:
@@ -51,11 +34,11 @@ def generate(
     *,
     image: tuple[bytes, str] | None = None,
     plan: tuple[bytes, str] | None = None,
-) -> GeminiImage:
+) -> AIImage:
     """An image from a text, an image to change and a reference plan, in that order
     (both optional: bytes, MIME type)."""
     if not settings.GEMINI_API_KEY:
-        raise GeminiError("image_ai_not_configured")
+        raise ImageAIError("image_ai_not_configured")
     parts: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
     for attached in (image, plan):
         if attached is None:
@@ -91,7 +74,7 @@ def _post(body: dict[str, Any]) -> httpx.Response:
     except httpx.HTTPError as exc:
         # Never retried: a timed-out call may have been billed.
         logger.warning("Gemini call failed: %s", type(exc).__name__)
-        raise GeminiError("image_ai_unavailable") from exc
+        raise ImageAIError("image_ai_unavailable") from exc
     return response
 
 
@@ -106,10 +89,10 @@ def _answer(response: httpx.Response) -> dict[str, Any]:
         text = _loggable(response.text, 500)
         if status in (401, 403) or "API_KEY_INVALID" in text:
             logger.error("Gemini refused the key (%s): %s", status, text)
-            raise GeminiError("image_ai_not_configured")
+            raise ImageAIError("image_ai_not_configured")
         logger.warning("Gemini answered %s: %s", status, text)
         # 400: the request itself is refused (content rules among others).
-        raise GeminiError(
+        raise ImageAIError(
             "image_ai_refused" if status == 400 else "image_ai_unavailable"
         )
     try:
@@ -118,15 +101,15 @@ def _answer(response: httpx.Response) -> dict[str, Any]:
         data = None
     if not isinstance(data, dict):
         logger.warning("Gemini answered something else than a JSON object")
-        raise GeminiError("image_ai_unavailable")
+        raise ImageAIError("image_ai_unavailable")
     return data
 
 
-def _image(answer: dict[str, Any]) -> GeminiImage:
+def _image(answer: dict[str, Any]) -> AIImage:
     usage = answer.get("usage") or {}
 
-    def result(data: bytes) -> GeminiImage:
-        return GeminiImage(
+    def result(data: bytes) -> AIImage:
+        return AIImage(
             data=data,
             model=answer.get("model") or settings.GEMINI_IMAGE_MODEL,
             input_tokens=usage.get("total_input_tokens") or 0,
@@ -151,5 +134,5 @@ def _image(answer: dict[str, Any]) -> GeminiImage:
             answer.get("status"),
             _loggable(str(answer.get("errors")), 300),
         )
-        raise GeminiError("image_ai_refused", usage=result(b""))
+        raise ImageAIError("image_ai_refused", usage=result(b""))
     return result(data)

@@ -497,6 +497,7 @@ FIRST_ANSWERS = (
     "ts-secret",
     "claude-secret",
     "gemini-secret",
+    "openai-secret",
     "ts-site",
     "",
     "",
@@ -534,6 +535,7 @@ def test_cloudshell_first_run_writes_everything(cloudshell):
         "TURNSTILE_SECRET_KEY": "ts-secret",
         "ANTHROPIC_API_KEY": "claude-secret",
         "GEMINI_API_KEY": "gemini-secret",
+        "OPENAI_API_KEY": "openai-secret",
         "SENTRY_ENVIRONMENT": "production",
     }
     for key, want in expected.items():
@@ -550,6 +552,7 @@ def test_cloudshell_first_run_writes_everything(cloudshell):
         "ts-secret",
         "claude-secret",
         "gemini-secret",
+        "openai-secret",
     ):
         assert secret not in out
 
@@ -564,7 +567,7 @@ def test_cloudshell_rerun_with_empty_answers_only_adds_what_is_missing(cloudshel
     log.write_text("", encoding="utf-8")
     # No argument: the DB password is prompted; Enter keeps it, as for the secrets.
     dsn = "https://k@o1.ingest.de.sentry.io/2"
-    res = run(answers=("", "", "", "", "", "", "", "", dsn, ""))
+    res = run(answers=("", "", "", "", "", "", "", "", "", dsn, ""))
     assert res.returncode == 0, res.stderr
     assert [p.strip() for p in puts()] == ["/flashcards/prod/SENTRY_DSN"]
     assert value("/flashcards/prod/SENTRY_DSN") == dsn

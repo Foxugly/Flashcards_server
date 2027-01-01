@@ -17,7 +17,7 @@ from django.utils import timezone
 from PIL import Image
 
 from apps.ai import client as ai_client
-from apps.ai import gemini
+from apps.ai.image_types import ImageAIError
 from apps.ai.models import AIUsage
 from apps.audit.models import ChangeLog
 from apps.cards import services as card_services
@@ -166,7 +166,7 @@ def test_failure_and_double_start(env, decor, fake, run) -> None:
     assert refused(decors.start_decor, decor, owner)[0] == "image_running"
     assert refused(decors.validate_image, running, owner)[0] == "decor_image_not_ready"
     running.delete()
-    fake.error = gemini.GeminiError("image_ai_unavailable")
+    fake.error = ImageAIError("image_ai_unavailable")
     with_callbacks(run, decors.start_decor, decor, owner)
     row = decor.images.first()
     assert (row.state, row.error) == ("failed", "image_ai_unavailable")
@@ -336,7 +336,7 @@ def test_a_second_try_that_fails_keeps_the_first_image(
 
     def fail_later() -> None:
         if len(fake.calls) == 2:
-            fake.error = gemini.GeminiError("image_ai_unavailable")
+            fake.error = ImageAIError("image_ai_unavailable")
 
     fake.during = fail_later
     row = run(services.start_generation, card, env[2])
@@ -396,7 +396,7 @@ def test_an_unchecked_second_try_never_replaces_a_checked_first(
 
 def test_the_longest_job_ends_before_it_is_called_stale(settings) -> None:
     drawing_, checking = (
-        settings.GEMINI_TIMEOUT_SECONDS,
+        settings.OPENAI_IMAGE_TIMEOUT_SECONDS + settings.GEMINI_TIMEOUT_SECONDS,
         services.review.TIMEOUT_SECONDS * 2,
     )
     assert 2 * (drawing_ + checking) < jobs.STALE_AFTER.total_seconds()

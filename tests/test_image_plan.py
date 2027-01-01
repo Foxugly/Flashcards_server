@@ -14,6 +14,7 @@ from django.core.management import CommandError, call_command
 from PIL import Image
 
 from apps.ai import gemini
+from apps.ai.image_types import ImageAIError
 from apps.audit.models import ChangeLog
 from apps.collections_app import services as coll_services
 from apps.illustrations import services
@@ -107,10 +108,10 @@ def test_client_posts_text_image_plan_in_that_order(monkeypatch, settings) -> No
 
     def post(body: Any) -> Any:
         sent.append(body)
-        raise gemini.GeminiError("image_ai_unavailable")
+        raise ImageAIError("image_ai_unavailable")
 
     monkeypatch.setattr(gemini, "_post", post)
-    with pytest.raises(gemini.GeminiError):
+    with pytest.raises(ImageAIError):
         gemini.generate("T", image=(b"a", "image/jpeg"), plan=(b"b", "image/png"))
     assert [(p["type"], p.get("mime_type")) for p in sent[0]["input"]] == [
         ("text", None),
