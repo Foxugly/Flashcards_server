@@ -4332,6 +4332,9 @@ components:
         text:
           type: string
           maxLength: 300
+        color:
+          type: string
+          maxLength: 7
       required:
       - kind
       - ref
@@ -4355,6 +4358,9 @@ components:
         text:
           type: string
           maxLength: 300
+        color:
+          type: string
+          maxLength: 7
       required:
       - kind
       - name

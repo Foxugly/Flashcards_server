@@ -66,6 +66,8 @@ class MarkerSerializer(serializers.Serializer[Any]):
     #: Metres from its foot to its top; its shape's when absent.
     size = serializers.FloatField(required=False)
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
+    #: `#rrggbb` of its figure in the editor (pink when absent); never sent to Gemini.
+    color = serializers.CharField(max_length=7, required=False)
 
 
 class MarkerShapeSerializer(serializers.Serializer[Any]):
@@ -105,6 +107,8 @@ class MarkerElementSerializer(serializers.Serializer[Any]):
     kind = serializers.CharField(max_length=40)
     size = serializers.FloatField()
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
+    #: `#rrggbb`, copied by the markers; pink when absent.
+    color = serializers.CharField(max_length=7, required=False)
 
 
 def _place(**kw: Any) -> serializers.ListField:

@@ -1,14 +1,16 @@
 """Markers: who and what is where on a card's decor.
 
 A marker is a letter (`ref`), a place on the field in metres (`field`'s axes; `z` =
-height above its level) and a text that says what it stands for. The
+height above its level), a text that says what it stands for and maybe a colour. The
 picture sent to Gemini shows a pink figure at each place, at the right size, with its
-letter; the prompt says what each letter is.
+letter; the prompt says what each letter is. The colour only helps the editor on the
+screen: figures in natural colours, or their letters, were left in the image.
 """
 
 from __future__ import annotations
 
 import io
+import re
 import string
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +39,16 @@ PINK, INK = "#ff2fd0", "#400030"
 
 def _bad(detail: str) -> ServiceError:
     return ServiceError("invalid_markers", detail)
+
+
+def _color(item: dict[str, Any], bad: Bad) -> dict[str, str]:
+    """`{"color": …}`, or nothing when it has none."""
+    if "color" not in item:
+        return {}
+    value = item["color"]
+    if not isinstance(value, str) or not re.fullmatch("#[0-9a-f]{6}", value.lower()):
+        raise bad("A colour is written #rrggbb.")
+    return {"color": value.lower()}
 
 
 def shapes_of(collection: Collection) -> list[Shape]:
@@ -89,8 +101,8 @@ def parse(value: Any, known: list[Shape]) -> list[Marker]:
     out: list[Marker] = []
     keys = {"ref", "kind", "text", *LIMITS}
     for item in value:
-        if not isinstance(item, dict) or set(item) - {"size"} != keys:
-            raise _bad("A marker has exactly: ref, kind, x, y, z, size, text.")
+        if not isinstance(item, dict) or set(item) - {"size", "color"} != keys:
+            raise _bad("A marker has: ref, kind, x, y, z, size, text, maybe color.")
         ref = item["ref"]
         if not isinstance(ref, str) or ref not in tuple(string.ascii_uppercase):
             raise _bad("A marker's ref is a letter from A to Z.")
@@ -101,14 +113,14 @@ def parse(value: Any, known: list[Shape]) -> list[Marker]:
         size = item.get("size", shape["size"])
         size = number(size, "size", shapes.SIZE_LIMITS, _bad)
         words = text(item["text"], TEXT_MAX, "A marker's text", _bad)
-        out.append(
-            {"ref": ref, "kind": shape["key"], **place, "size": size, "text": words}
-        )
+        row = {"ref": ref, "kind": shape["key"], **place, "size": size, "text": words}
+        out.append({**row, **_color(item, _bad)})
     return out
 
 
 def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
-    """What the owner offers to place: a name, a kind, a size and a ready-made text.
+    """What the owner offers to place: a name, a kind, a size, a ready-made text and a
+    colour (optional).
     A marker copies them: changing an element does not change the cards."""
 
     def bad(detail: str) -> ServiceError:
@@ -117,9 +129,10 @@ def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
     if not isinstance(value, list) or len(value) > ELEMENTS_MAX:
         raise bad(f"Elements are a list of {ELEMENTS_MAX} at most.")
     out: list[Element] = []
+    keys = {"name", "kind", "size", "text"}
     for item in value:
-        if not isinstance(item, dict) or set(item) != {"name", "kind", "size", "text"}:
-            raise bad("An element has exactly: name, kind, size, text.")
+        if not isinstance(item, dict) or set(item) - {"color"} != keys:
+            raise bad("An element has: name, kind, size, text, maybe color.")
         name = text(item["name"], shapes.NAME_MAX, "An element's name", bad).strip()
         if not name:
             raise bad("An element has a name.")
@@ -129,6 +142,7 @@ def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
                 "kind": _kind(item["kind"], known, bad)["key"],
                 "size": number(item["size"], "size", shapes.SIZE_LIMITS, bad),
                 "text": text(item["text"], TEXT_MAX, "An element's text", bad),
+                **_color(item, bad),
             }
         )
     return out

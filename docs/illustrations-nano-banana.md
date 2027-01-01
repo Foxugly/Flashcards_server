@@ -109,7 +109,11 @@ de payer (`markers_incomplete`). Essai du 26/12 sur WP-001 : deux images sur deu
 repères ; sans, les places changeaient à chaque essai.
 
 Ce qu'on peut placer se règle par collection (`Collection.marker_elements`, onglet « Éléments ») : nom, forme,
-taille en mètres, texte prérempli. Un repère en garde une copie : changer un élément ne change pas les cartes.
+taille en mètres, texte prérempli, couleur. Un repère en garde une copie : changer un élément ne change pas les cartes.
+
+La couleur ne sert qu'à l'écran de l'éditeur. Essai du 01/01/2027 sur WP-004 (15 repères, modèle flash du MCP) : avec des
+silhouettes roses, 2 images sur 2 propres et bien placées ; avec les couleurs des bonnets, Gemini a laissé des lettres sur
+2 images sur 3. Le guide envoyé reste donc rose.
 
 Les formes aussi (`Collection.marker_shapes`, `apps/illustrations/shapes.py`) : nom (repris dans le prompt), appui
 (eau ou bord), taille et silhouette en polygones, en hauteurs de la forme (0 = pied, 1 = sommet, sous 0 = sous

@@ -71,6 +71,8 @@ def is_pink(pixel: tuple[int, ...]) -> bool:
         [marker(more=1)],
         [marker(size=0)],
         [marker(size="1")],
+        [marker(color="red")],
+        [marker(color=None)],
     ],
 )
 def test_a_wrong_marker_is_refused(bad: Any) -> None:
@@ -109,6 +111,23 @@ def test_a_marker_is_drawn_at_its_place(kind: str) -> None:
     assert white.tobytes() == before.tobytes()  # the backdrop is not modified
     x, y, _ = markers.place(view, out.size, m)
     assert is_pink(out.getpixel((round(x), round(y) - 12)))
+
+
+def test_a_marker_has_the_colour_of_its_element(env, card) -> None:
+    c, owner, mod = env
+    saved = collection_services.update_collection(
+        c, owner, data={"marker_elements": [element(color="#1565C0")]}
+    )
+    assert saved.marker_elements == [element(color="#1565c0")]
+    place(card, mod, marker(size=0.38, color="#1565C0"))
+    assert card.markers == [marker(size=0.38, color="#1565c0")]
+    # Gemini leaves traces of figures in natural colours: its picture stays pink.
+    view = field.View.parse(VIEW)
+    white = Image.new("RGB", field.SIZE, "white")
+    pink = markers.draw(view, white, dressed(marker(size=0.38)))
+    placed = dressed(*card.markers)
+    assert markers.draw(view, white, placed).tobytes() == pink.tobytes()
+    assert "#1565c0" not in markers.legend(placed)
 
 
 def test_a_marker_is_larger_when_nearer() -> None:
@@ -172,6 +191,7 @@ def test_the_owner_chooses_what_can_be_placed(env) -> None:
         [element(kind="fish")],
         [element(size=30)],
         [element(text="a" * 301)],
+        [element(color="#12345")],
         [{"name": "A"}],
         [element()] * 41,
     ],
