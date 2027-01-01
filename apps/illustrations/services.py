@@ -22,7 +22,7 @@ from apps.cards.services import IMAGE_PROMPT_MAX
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import can_edit
-from apps.illustrations import decors, field, jobs, markers, prompts, review
+from apps.illustrations import decors, field, jobs, legend, markers, prompts, review
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
@@ -120,6 +120,7 @@ def _scene_prompt(
         problems,
         scaled=version.view is not None,
         markers=markers.legend(markers.shaped(collection, placed)),
+        places=legend.words(legend.places(version.camera())),
     )
 
 
@@ -279,7 +280,7 @@ def check_scene(
         if decor
         else "",
         "card": _card_texts(card),
-        **_markers(card, decor),
+        **_placed(card, decor),
     }
 
     def usable(answer: dict[str, Any]) -> bool:
@@ -300,12 +301,18 @@ def check_scene(
     }
 
 
-def _markers(card: Flashcard, decor: Decor | None) -> dict[str, Any]:
-    if decor is None or not card.markers:
+def _placed(card: Flashcard, decor: Decor | None) -> dict[str, Any]:
+    """Who and what is where in the picture."""
+    if decor is None:
         return {}
     view = (decor.current or decor).camera()
-    placed = markers.shaped(card.collection, card.markers)
-    return {"markers": markers.described(view, placed)}
+    out: dict[str, Any] = {}
+    if places := legend.words(legend.places(view)):
+        out["places"] = places
+    if card.markers:
+        placed = markers.shaped(card.collection, card.markers)
+        out["markers"] = markers.described(view, placed)
+    return out
 
 
 def _card_texts(card: Flashcard) -> dict[str, str]:
@@ -326,7 +333,7 @@ def adapt_scene(card: Flashcard, actor: Any, *, scene: str, instruction: str) ->
         "scene": scene,
         "instruction": instruction,
         "card": _card_texts(card),
-        **_markers(card, card.decor),
+        **_placed(card, card.decor),
     }
 
     def usable(answer: dict[str, Any]) -> bool:

@@ -38,6 +38,8 @@ Fleet-wide ops rules: `~/.claude/CLAUDE.md` and `OPERATIONS.md`. Design: `docs/s
   shape from words or a photo, nothing saved), validated by the owner; a card with a decor has its scene drawn on
   it, then checked (`review.py`: lines by code, people by Claude), with one automatic second try.
   Design: `docs/superpowers/specs/2026-12-25-decors-design.md`.
+  **Left and right** are always those of the picture (`prompts.SIDES`); where the goal, the table… are comes from
+  the decor's camera (`legend.py`), goes to Gemini and Claude and wins over what the texts say.
   **Series** (`batches.py`): the owner's `ImageBatch` draws up to 100 cards on two threads (scene checked by
   Claude first: a contradiction holds the card; three service failures in a row stop it); no card changes.
   `views.base.illustration_state` = todo / review / done; `cards/thumbs.py` = small images made on first use;

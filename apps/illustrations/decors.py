@@ -20,7 +20,7 @@ from apps.cards.images import clean_generated, clean_image
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import is_owner
-from apps.illustrations import field, jobs, photo, prompts, review, terrain
+from apps.illustrations import field, jobs, legend, photo, prompts, review, terrain
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
@@ -283,7 +283,12 @@ def _draw(row: DecorImage) -> None:
             raise gemini.GeminiError("image_ai_refused")
         # The marks are on the part that is kept: it must not be cut differently.
         base = (photo.framed(attached[0]), "image/jpeg") if view else attached
-    said = prompts.decor(decor.collection, row.text, photo=bool(row.base_name))
+    said = prompts.decor(
+        decor.collection,
+        row.text,
+        photo=bool(row.base_name),
+        places=legend.words(legend.places(view)),
+    )
     result = gemini.generate(said, image=base)
     refresh_connection()
     jobs.bill(row.created_by, decor.collection, result, "generate_decor", "ok")

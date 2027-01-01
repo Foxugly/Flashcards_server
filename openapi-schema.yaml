@@ -3923,6 +3923,11 @@ components:
           - $ref: '#/components/schemas/Terrain'
           nullable: true
           readOnly: true
+        image_places:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImagePlace'
+          readOnly: true
         outdated:
           type: boolean
           readOnly: true
@@ -3938,6 +3943,7 @@ components:
       - base_url
       - cards
       - id
+      - image_places
       - image_terrain
       - image_url
       - images
@@ -4112,6 +4118,16 @@ components:
       required:
       - code
       - detail
+    HeightEnum:
+      enum:
+      - top
+      - middle
+      - bottom
+      type: string
+      description: |-
+        * `top` - top
+        * `middle` - middle
+        * `bottom` - bottom
     IllustrationCounts:
       type: object
       properties:
@@ -4202,6 +4218,26 @@ components:
         * `done` - done
         * `stopped` - stopped
         * `failed` - failed
+    ImagePlace:
+      type: object
+      description: Objects of one kind in the picture (`apps.illustrations.legend`).
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+        side:
+          $ref: '#/components/schemas/SideEnum'
+        height:
+          $ref: '#/components/schemas/HeightEnum'
+        left:
+          type: integer
+      required:
+      - count
+      - height
+      - left
+      - name
+      - side
     ImageProblem:
       type: object
       properties:
@@ -5193,6 +5229,16 @@ components:
       required:
       - problems
       - scene
+    SideEnum:
+      enum:
+      - left
+      - centre
+      - right
+      type: string
+      description: |-
+        * `left` - left
+        * `centre` - centre
+        * `right` - right
     StatusBrief:
       type: object
       properties:
