@@ -190,13 +190,13 @@
     {"key": "object", "name": "Objet", "level": "water", "size": 0.22, "parts": [[[0.0, 1.0], [0.129, 0.983], [0.25, 0.933], [0.354, 0.854], [0.433, 0.75], [0.483, 0.629], [0.5, 0.5], [0.483, 0.371], [0.433, 0.25], [0.354, 0.146], [0.25, 0.067], [0.129, 0.017], [0.0, 0.0], [-0.129, 0.017], [-0.25, 0.067], [-0.354, 0.146], [-0.433, 0.25], [-0.483, 0.371], [-0.5, 0.5], [-0.483, 0.629], [-0.433, 0.75], [-0.354, 0.854], [-0.25, 0.933], [-0.129, 0.983]]]}
   ],
   "elements": [
-    {"name": "Joueur blanc", "kind": "water", "size": 0.38, "text": "joueur, bonnet blanc"},
-    {"name": "Joueur bleu", "kind": "water", "size": 0.38, "text": "joueur, bonnet bleu"},
-    {"name": "Gardien blanc", "kind": "water", "size": 0.38, "text": "gardien de l'équipe blanche, bonnet rouge n° 1"},
-    {"name": "Gardien bleu", "kind": "water", "size": 0.38, "text": "gardien de l'équipe bleue, bonnet rouge n° 1"},
-    {"name": "Ballon", "kind": "object", "size": 0.22, "text": "le ballon jaune"},
-    {"name": "Arbitre", "kind": "standing", "size": 1.8, "text": "arbitre tout en blanc"},
-    {"name": "Coach", "kind": "standing", "size": 1.8, "text": "coach, debout au bord du bassin"},
-    {"name": "Remplaçant", "kind": "seated", "size": 1.33, "text": "remplaçant assis sur le banc"}
+    {"name": "Joueur blanc", "kind": "water", "size": 0.38, "color": "#ffffff", "text": "joueur, bonnet blanc"},
+    {"name": "Joueur bleu", "kind": "water", "size": 0.38, "color": "#1565c0", "text": "joueur, bonnet bleu"},
+    {"name": "Gardien blanc", "kind": "water", "size": 0.38, "color": "#ff5252", "text": "gardien de l'équipe blanche, bonnet rouge n° 1"},
+    {"name": "Gardien bleu", "kind": "water", "size": 0.38, "color": "#b71c1c", "text": "gardien de l'équipe bleue, bonnet rouge n° 1"},
+    {"name": "Ballon", "kind": "object", "size": 0.22, "color": "#ffd600", "text": "le ballon jaune"},
+    {"name": "Arbitre", "kind": "standing", "size": 1.8, "color": "#e0e0e0", "text": "arbitre tout en blanc"},
+    {"name": "Coach", "kind": "standing", "size": 1.8, "color": "#ff9800", "text": "coach, debout au bord du bassin"},
+    {"name": "Remplaçant", "kind": "seated", "size": 1.33, "color": "#8e6bd1", "text": "remplaçant assis sur le banc"}
   ]
 }
