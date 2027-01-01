@@ -4371,6 +4371,13 @@ components:
         color:
           type: string
           maxLength: 7
+        bounce:
+          type: array
+          items:
+            type: number
+            format: double
+          maxItems: 3
+          minItems: 3
       required:
       - kind
       - ref

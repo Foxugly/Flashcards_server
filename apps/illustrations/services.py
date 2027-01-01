@@ -10,6 +10,7 @@ import json
 import logging
 from typing import Any
 
+from django.core.files.base import ContentFile
 from django.db import transaction
 
 from apps.ai import images
@@ -22,7 +23,16 @@ from apps.cards.services import IMAGE_PROMPT_MAX
 from apps.collections_app.errors import ServiceError, forbidden
 from apps.collections_app.models import Collection
 from apps.collections_app.permissions import can_edit
-from apps.illustrations import decors, field, jobs, legend, markers, prompts, review
+from apps.illustrations import (
+    decors,
+    field,
+    jobs,
+    legend,
+    markers,
+    prompts,
+    resize,
+    review,
+)
 from apps.illustrations.models import CardImage, Decor, DecorImage
 from apps.references.jobs import refresh_connection, spawn
 
@@ -236,7 +246,7 @@ def _draw_on_decor(row: CardImage) -> None:
         return
     backdrop, guide = sources(row)
     content, row.model = _ask(row, backdrop, guide)
-    verdict = _examined(row, content, backdrop[0])
+    content, verdict = _sized(row, content, backdrop[0])
     faults = review.errors(verdict.problems)
     if faults:
         first = (row.prompt, row.model)
@@ -254,7 +264,7 @@ def _draw_on_decor(row: CardImage) -> None:
                 jobs.bill(row.created_by, collection, exc.usage, _kind(row), "refused")
             row.prompt, row.model = first
         else:
-            second = _examined(row, again, backdrop[0])
+            again, second = _sized(row, again, backdrop[0])
             # Faults nobody looked for are not absent.
             comparable = second.complete or not verdict.complete
             if comparable and len(review.errors(second.problems)) <= len(faults):
@@ -262,6 +272,34 @@ def _draw_on_decor(row: CardImage) -> None:
             else:
                 row.prompt, row.model = first
     _keep(row, content, verdict)
+
+
+def _sized(row: CardImage, content: Any, backdrop: bytes) -> tuple[Any, review.Verdict]:
+    """What is at the markers brought to its true size, then checked."""
+    version = row.decor_image
+    view = version.camera() if version is not None else None
+    lost: list[str] = []
+    if row.markers and view is not None:
+        placed = markers.shaped(row.card.collection, row.markers)
+        try:
+            data, lost = resize.true_sizes(view, backdrop, content.read(), placed)
+        except Exception:  # noqa: BLE001 - the image is paid: keep it as it is
+            LOGGER.exception("Card image %s: sizes not corrected", row.pk)
+            data = None
+        content.seek(0)
+        if data is not None:
+            content = ContentFile(data, name=content.name)
+    verdict = _examined(row, content, backdrop)
+    if lost:
+        problem = {
+            "kind": "scale",
+            "severity": review.ERROR,
+            "detail": f"Repères {', '.join(lost)} : absents ou collés à autre chose, "
+            "leur taille n'a pas pu être corrigée. Sépare-les nettement.",
+        }
+        problems = [problem, *verdict.problems]
+        verdict = verdict._replace(review=CardImage.DOUBT, problems=problems)
+    return content, verdict
 
 
 def _examined(row: CardImage, content: Any, backdrop: bytes) -> review.Verdict:
