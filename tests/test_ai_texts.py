@@ -43,6 +43,7 @@ def built(preset: str = "water-polo", **kw: Any) -> dict[str, str]:
         "on": prompts.on_decor(c, "D", "S", ["faute"]),
         "on_unscaled": prompts.on_decor(c, "D", "S", [], scaled=False),
         "on_m": prompts.on_decor(c, "D", "S", [], markers="- A = x"),
+        "on_p": prompts.on_decor(c, "D", "S", [], places="- But : à droite"),
         "ret": prompts.retouch(c, "I"),
         "ret_plan": prompts.retouch(planned, "I"),
         "ret_noplan": prompts.retouch(planned, "I", with_plan=False),
@@ -54,7 +55,7 @@ def built(preset: str = "water-polo", **kw: Any) -> dict[str, str]:
 
 
 def test_the_water_polo_prompts_do_not_change() -> None:
-    """As they were when they were still in the code (validated on real images)."""
+    """A change is on purpose: read the difference, then write the file again."""
     assert built() == json.loads(GOLDEN.read_text(encoding="utf-8"))
 
 

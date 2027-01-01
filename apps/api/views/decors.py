@@ -24,7 +24,7 @@ from apps.api.serializers import (
     _file_url,
 )
 from apps.api.views.base import CollectionView
-from apps.illustrations import assist, decors, jobs, photo, terrain
+from apps.illustrations import assist, decors, jobs, legend, photo, terrain
 from apps.illustrations.models import Decor, DecorImage
 
 
@@ -64,6 +64,17 @@ class PlaceSerializer(serializers.Serializer[Any]):
     terrain = TerrainSerializer()
 
 
+class ImagePlaceSerializer(serializers.Serializer[Any]):
+    """Objects of one kind in the picture (`apps.illustrations.legend`)."""
+
+    name = serializers.CharField()
+    count = serializers.IntegerField()
+    side = serializers.ChoiceField(choices=legend.SIDES)
+    height = serializers.ChoiceField(choices=legend.HEIGHTS)
+    #: Percent from the left edge.
+    left = serializers.IntegerField()
+
+
 class DecorImageSerializer(serializers.Serializer[Any]):
     id = serializers.IntegerField()
     url = serializers.SerializerMethodField()
@@ -98,6 +109,8 @@ class DecorOutSerializer(serializers.Serializer[Any]):
     )
     #: Its terrain, when it is not the collection's any more.
     image_terrain = serializers.SerializerMethodField()
+    #: Where its objects are, from its camera; empty for a picture without one.
+    image_places = serializers.SerializerMethodField()
     #: The text, the view or the terrain changed since the validated image was made.
     outdated = serializers.SerializerMethodField()
     cards = serializers.SerializerMethodField()
@@ -116,6 +129,10 @@ class DecorOutSerializer(serializers.Serializer[Any]):
             return None
         shown = obj.current.land()
         return None if terrain.same(shown, terrain.of(obj.collection)) else shown
+
+    @extend_schema_field(ImagePlaceSerializer(many=True))
+    def get_image_places(self, obj: Any) -> Any:
+        return legend.places(obj.current.camera()) if obj.current else []
 
     def get_outdated(self, obj: Any) -> bool:
         return bool(obj.current) and obj.current.outdated()

@@ -107,14 +107,16 @@ def refused(fn: Any, *args: Any, **kw: Any) -> tuple[str, int]:
 
 def test_generation_prompt(env) -> None:
     assert prompts.generation(env[0], SCENE) == (
-        "Style BD.\n\n**Scène à illustrer**\n\nUn arbitre lève le bras."
+        f"Style BD.\n\n{prompts.SIDES}"
+        "\n\n**Scène à illustrer**\n\nUn arbitre lève le bras."
         "\n\n**À éviter**\n\nPas de texte."
     )
 
 
 def test_prompt_without_guidelines_has_no_empty_heading(db) -> None:
     c = make_collection()
-    assert prompts.generation(c, SCENE) == f"**Scène à illustrer**\n\n{SCENE}"
+    alone = f"{prompts.SIDES}\n\n**Scène à illustrer**\n\n{SCENE}"
+    assert prompts.generation(c, SCENE) == alone
     assert "À éviter" not in prompts.retouch(c, "Plus loin")
 
 

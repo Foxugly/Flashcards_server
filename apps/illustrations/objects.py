@@ -122,9 +122,9 @@ def lighter(color: str) -> str:
 
 
 class _Placed:
-    """An object on the terrain, and its own axes."""
+    """An object on the terrain, and its own axes; `s` is None to measure it only."""
 
-    def __init__(self, s: _Scene, item: dict[str, Any], base: float) -> None:
+    def __init__(self, s: Any, item: dict[str, Any], base: float) -> None:
         self.s, self.base = s, base + item["z"]
         self.x, self.y, self.scale = item["x"], item["y"], item["scale"]
         self.color = item["color"]
@@ -253,6 +253,30 @@ _DRAWN: dict[str, Callable[[_Placed, dict[str, Any], str], None]] = {
     "panel": _panel,
     "net": _net,
 }
+
+
+def outline(model: dict[str, Any], item: dict[str, Any], base: float) -> list[Vec]:
+    """Points around each part, without drawing it: where the object is."""
+    o = _Placed(None, item, base)
+    out: list[Vec] = []
+    for part in model["parts"]:
+        if part["ghost"]:
+            continue
+        kind, size = part["kind"], part["size"]
+        if kind in ("bar", "panel", "net"):
+            out += [o.at(*p) for p in part["points"]]
+            continue
+        a = b = size[0] / 2
+        low, high = 0.0, size[-1]
+        if kind == "box":
+            b = size[1] / 2
+        elif kind == "cylinder":
+            a = b = max(size[0], size[1]) / 2
+        elif kind in ("ball", "ring"):
+            low, high = -a, a
+        spot = o.around(part)
+        out += [spot(i, j, z) for i in (-a, a) for j in (-b, b) for z in (low, high)]
+    return out
 
 
 def place(
