@@ -193,13 +193,24 @@ def _visible(cam: field.Camera, view: field.View, m: Marker) -> bool:
     return cam.depth(_at(view, m)) > field.NEAR and inside
 
 
+def hit(m: Marker) -> Marker:
+    """It where it hit something, if it did."""
+    if "bounce" not in m:
+        return m
+    return {**m, **dict(zip(LIMITS, m["bounce"], strict=True))}
+
+
 def problems(
     view: field.View, size: tuple[int, int], placed: list[Marker]
 ) -> list[str]:
     """The letters that nothing explains or that are out of the picture."""
     cam = field.Camera(view, size)
     return [
-        m["ref"] for m in placed if not m["text"].strip() or not _visible(cam, view, m)
+        m["ref"]
+        for m in placed
+        if not m["text"].strip()
+        or not _visible(cam, view, m)
+        or not _visible(cam, view, hit(m))
     ]
 
 
@@ -220,10 +231,7 @@ def described(view: field.View | None, placed: list[Marker]) -> list[dict[str, A
     for m in placed:
         row = {"ref": m["ref"], "kind": _called(m), "text": m["text"]}
         if view is not None:
-            shown = m
-            if "bounce" in m:
-                shown = {**m, **dict(zip(LIMITS, m["bounce"], strict=True))}
-            x, y, _ = place(view, field.SIZE, shown)
+            x, y, _ = place(view, field.SIZE, hit(m))
             row["left"] = round(100 * x / field.SIZE[0])
             row["top"] = round(100 * y / field.SIZE[1])
         if "bounce" in m or "comes_from" in m:

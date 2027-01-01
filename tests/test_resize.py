@@ -130,6 +130,26 @@ def test_an_arrow_goes_from_the_sender_to_the_ball() -> None:
         assert more > 0 or orange(image) == orange(plain)
 
 
+@pytest.mark.parametrize(
+    "bounce",
+    [
+        [VIEW["x"], VIEW["y"], VIEW["z"]],  # the camera itself
+        [VIEW["x"] + 0.01, VIEW["y"] - 0.2, VIEW["z"] - 0.1],  # against it
+        [49.0, 49.0, 9.0],
+    ],
+)
+def test_a_bounce_out_of_the_picture_is_refused(bounce: list[float]) -> None:
+    hit = {**BALL_C, "bounce": bounce}
+    assert sized(drawn(A, B, hit), A, B, hit) == (None, ["C"])
+
+
+def test_a_bounce_out_of_the_picture_stops_the_generation() -> None:
+    hit = {**BALL_C, "bounce": [VIEW["x"], VIEW["y"] + 3, VIEW["z"]]}
+    assert markers.problems(VIEWED, SIZE, dressed(A, hit)) == ["C"]
+    fine = {**BALL_C, "bounce": [5.8, 12.0, 0.5]}
+    assert markers.problems(VIEWED, SIZE, dressed(A, fine)) == []
+
+
 def test_a_sender_is_a_letter() -> None:
     known = markers.shapes_of(services.Collection())
     assert markers.parse([{**A, "comes_from": "B"}], known)[0]["comes_from"] == "B"
