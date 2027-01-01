@@ -61,6 +61,8 @@ def fake(monkeypatch, settings) -> FakeGemini:
     settings.GEMINI_API_KEY = "test-key"
     fake = FakeGemini()
     monkeypatch.setattr(gemini, "generate", fake)
+    # Nobody is drawn in these images: `test_resize` has some.
+    monkeypatch.setattr(services.resize, "true_sizes", lambda *a: (None, []))
     return fake
 
 

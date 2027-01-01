@@ -34,6 +34,7 @@ LIMITS = {
     "z": (-10.0, 10.0),
 }
 ELEMENTS_MAX = 40
+OPTIONAL = {"size", "color", "bounce"}
 #: Image services draw a head and shoulders larger than their figure (ChatGPT 1.8
 #: times, measured on two scenes): the figure is smaller by as much. Theirs for a
 #: whole body is right.
@@ -105,8 +106,8 @@ def parse(value: Any, known: list[Shape]) -> list[Marker]:
     out: list[Marker] = []
     keys = {"ref", "kind", "text", *LIMITS}
     for item in value:
-        if not isinstance(item, dict) or set(item) - {"size", "color"} != keys:
-            raise _bad("A marker has: ref, kind, x, y, z, size, text, maybe color.")
+        if not isinstance(item, dict) or set(item) - OPTIONAL != keys:
+            raise _bad("A marker has: ref, kind, x, y, z, text, maybe others.")
         ref = item["ref"]
         if not isinstance(ref, str) or ref not in tuple(string.ascii_uppercase):
             raise _bad("A marker's ref is a letter from A to Z.")
@@ -118,8 +119,20 @@ def parse(value: Any, known: list[Shape]) -> list[Marker]:
         size = number(size, "size", shapes.SIZE_LIMITS, _bad)
         words = text(item["text"], TEXT_MAX, "A marker's text", _bad)
         row = {"ref": ref, "kind": shape["key"], **place, "size": size, "text": words}
-        out.append({**row, **_color(item, _bad)})
+        out.append({**row, **_color(item, _bad), **_bounce(item)})
     return out
+
+
+def _bounce(item: dict[str, Any]) -> dict[str, list[float]]:
+    """`{"bounce": [x, y, z]}`: where it was when it hit something; an arc goes from
+    there to the marker in the finished image (`resize`)."""
+    if "bounce" not in item:
+        return {}
+    value = item["bounce"]
+    if not isinstance(value, list) or len(value) != len(LIMITS):
+        raise _bad("A bounce is a place: x, y, z.")
+    pairs = zip(value, LIMITS.items(), strict=True)
+    return {"bounce": [number(v, n, limit, _bad) for v, (n, limit) in pairs]}
 
 
 def parse_elements(value: Any, known: list[Shape]) -> list[Element]:
@@ -199,15 +212,24 @@ def described(view: field.View | None, placed: list[Marker]) -> list[dict[str, A
             x, y, _ = place(view, field.SIZE, m)
             row["left"] = round(100 * x / field.SIZE[0])
             row["top"] = round(100 * y / field.SIZE[1])
+        if "bounce" in m:
+            row["arc"] = (
+                "The application draws a white arc and impact strokes from the place "
+                "where it bounced to it: they are wanted, never a fault."
+            )
         out.append(row)
     return out
 
 
+def is_cut(m: Marker) -> bool:
+    """Its shape goes on below its level: a swimmer."""
+    return any(b < 0 for part in m["shape"]["parts"] for _, b in part)
+
+
 def _compensated(m: Marker, split: bool) -> Marker:
     """Smaller when the water hides the body and less than a metre shows."""
-    cut = any(b < 0 for part in m["shape"]["parts"] for _, b in part)
     above = max(m["z"], 0.0)
-    if split or not m["level"]["hides"] or not cut or m["size"] + above >= 1:
+    if split or not m["level"]["hides"] or not is_cut(m) or m["size"] + above >= 1:
         return m
     z = above / ENLARGED if above else m["z"]
     return {**m, "size": m["size"] / ENLARGED, "z": z}

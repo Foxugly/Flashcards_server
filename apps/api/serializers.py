@@ -66,8 +66,12 @@ class MarkerSerializer(serializers.Serializer[Any]):
     #: Metres from its foot to its top; its shape's when absent.
     size = serializers.FloatField(required=False)
     text = serializers.CharField(max_length=markers.TEXT_MAX, allow_blank=True)
-    #: `#rrggbb` of its figure in the editor (pink when absent); never sent to Gemini.
+    #: `#rrggbb` of its figure in the editor (pink when absent); never in the image.
     color = serializers.CharField(max_length=7, required=False)
+    #: [x, y, z] where it bounced: an arc goes from there to it in the image.
+    bounce = serializers.ListField(
+        child=serializers.FloatField(), min_length=3, max_length=3, required=False
+    )
 
 
 class MarkerShapeSerializer(serializers.Serializer[Any]):
