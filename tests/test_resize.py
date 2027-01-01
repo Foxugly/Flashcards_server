@@ -90,16 +90,27 @@ def test_a_ball_against_a_swimmer_is_parted_from_them() -> None:
     assert image is not None and not lost
 
 
+def test_a_ball_drawn_far_from_its_marker_is_not_taken_for_a_swimmer() -> None:
+    near = {**BALL_C, "x": 3.45, "y": 15.3, "z": 0.1}
+    far = {**near, "x": near["x"] + 1.9}
+    image, lost = sized(drawn(A, far, B), A, near, B)
+    assert image is not None and not lost
+    x, y, _ = markers.place(VIEWED, SIZE, *dressed(near))
+    assert seen(image, near)[0] == pytest.approx(x, abs=5)
+
+
 def test_an_arc_shows_the_bounce() -> None:
     hit = {**BALL_C, "bounce": [5.8, 12.0, 0.5]}
     plain, _ = sized(drawn(A, B, BALL_C), A, B, BALL_C)
     image, _ = sized(drawn(A, B, hit), A, B, hit)
     assert plain is not None and image is not None
 
-    def white(i: Image.Image) -> int:
-        return sum(min(p) > 235 for p in i.get_flattened_data())
+    def orange(i: Image.Image) -> int:
+        return sum(
+            r > 230 and 90 < g < 150 and b < 40 for r, g, b in i.get_flattened_data()
+        )
 
-    assert white(image) > white(plain) + 100
+    assert orange(image) > orange(plain) + 100
     (row,) = markers.described(VIEWED, dressed(hit))
     assert "arc" in row
 

@@ -34,9 +34,13 @@ NEAR, ALIKE = 5, 8
 USUAL = 1.6
 #: Beyond, what was found is something else.
 SCALES = (0.25, 1.3)
+#: How far from its marker a ball is looked for, and how much too large it may be (in
+#: its true height).
+FAR, ROUND = 12, 3.5
 #: Wider than that, arms are spread: its height is not that of a head and shoulders.
 PLAIN = 1.6
-WHITE, INK = "#ffffff", "#123a4a"
+#: The arc: no backdrop has much of it, neither water nor nets nor lines.
+ARC, INK = "#ff7a00", "#1e1e1e"
 
 
 @dataclass
@@ -226,6 +230,7 @@ def _opened(mask: Image.Image, width: int) -> Image.Image:
 def _find(image: Image.Image, empty: Image.Image, spots: list[_Spot]) -> None:
     for s in spots:
         s.mask = _drawn(_changed(image, empty, s.window), s)
+    _loose(image, empty, spots)
     groups: list[list[_Spot]] = []
     for s in spots:
         if s.mask is None:
@@ -239,6 +244,48 @@ def _find(image: Image.Image, empty: Image.Image, spots: list[_Spot]) -> None:
     for group in groups:
         if len(group) > 1:
             _part(image.size, group)
+
+
+def _loose(image: Image.Image, empty: Image.Image, spots: list[_Spot]) -> None:
+    """A ball drawn apart from everybody, even some way from its marker: the nearest
+    round piece that belongs to nobody."""
+    people = Image.new("L", image.size)
+    for s in spots:
+        if s.mask is not None and (s.cut or not s.moved):
+            people = ImageChops.lighter(people, _full(image.size, s, 7))
+    for s in spots:
+        if s.cut or not s.moved:
+            continue
+        x, y, far = s.x, s.y - s.height / 2, FAR * s.height
+        window = (
+            max(0, int(x - far)),
+            max(0, int(y - far)),
+            min(image.width, int(x + far) + 1),
+            min(image.height, int(y + far) + 1),
+        )
+        mask = ImageChops.subtract(_changed(image, empty, window), people.crop(window))
+        mask = _opened(mask, 2 * round(0.2 * s.height) + 1)
+        best: tuple[float, Image.Image] | None = None
+        while box := mask.getbbox():
+            row = mask.crop((box[0], box[1], box[2], box[1] + 1)).getbbox()
+            assert row is not None  # noqa: S101 - the first row of the box
+            piece = _piece(mask, (box[0] + row[0], box[1]))
+            mask = ImageChops.subtract(mask, piece)
+            a, b, c, d = piece.getbbox() or box
+            wide, tall = c - a, d - b
+            full = ImageStat.Stat(piece).sum[0] / 255 / (wide * tall)
+            if not (
+                0.7 < wide / tall < 1.4
+                and full > 0.65
+                and s.height / SCALES[1] < tall < ROUND * s.height
+            ):
+                continue
+            away = math.hypot(window[0] + (a + c) / 2 - x, window[1] + (b + d) / 2 - y)
+            if best is None or away < best[0]:
+                best = away, piece
+        if best is not None:
+            s.mask, s.window = best[1], window
+            people = ImageChops.lighter(people, _full(image.size, s, 7))
 
 
 def _overlap(a: _Spot, b: _Spot) -> bool:
@@ -374,7 +421,7 @@ def _rebuilt(
         _emptied(out, empty, s, drawn, still, tint)
     for s in sorted(moved, key=lambda s: s.y):
         ref = s.marker["ref"]
-        mask = _with_ripples(masks[ref], image, s, unit)
+        mask = _with_ripples(masks[ref], image, empty, s, unit)
         for other, theirs in masks.items():
             if other != ref:
                 mask = ImageChops.subtract(mask, theirs)
@@ -413,7 +460,11 @@ def _emptied(
     left, top, right, bottom = s.box()
     w, h = right - left, bottom - top
     soft = 8 * unit
-    side, above, below = 0.5 * w + 30 * unit, 0.3 * h + soft, 0.7 * h + soft
+    side, above, below = (
+        0.5 * w + 30 * unit,
+        0.3 * h + soft,
+        (0.7 if s.cut else 3.0) * h + soft,
+    )
     hole = (left - side, top - above, right + side, bottom + below)
     edge = 3 * soft
     a, b = int(max(0, hole[0] - edge)), int(max(0, hole[1] - edge))
@@ -441,7 +492,7 @@ def _emptied(
 
 
 def _with_ripples(
-    mask: Image.Image, image: Image.Image, s: _Spot, unit: float
+    mask: Image.Image, image: Image.Image, empty: Image.Image, s: _Spot, unit: float
 ) -> Image.Image:
     if not s.cut:
         return mask
@@ -454,9 +505,13 @@ def _with_ripples(
     ripples = Image.new("L", size)
     ImageDraw.Draw(ripples).ellipse([0, 0, size[0] - 1, size[1] - 1], fill=255)
     # The water only: neither a net nor somebody else's shoulder.
-    other = _unlike(image.crop(s.window))
+    other = ImageChops.lighter(
+        _unlike(image.crop(s.window)), _unlike(empty.crop(s.window))
+    )
     around = Image.new("L", image.size)
-    around.paste(other.filter(ImageFilter.MaxFilter(5)), s.window[:2])
+    around.paste(
+        other.filter(ImageFilter.MaxFilter(2 * round(4 * unit) + 3)), s.window[:2]
+    )
     ripples = ImageChops.subtract(ripples, around.crop(area))
     out = mask.copy()
     out.paste(ImageChops.lighter(mask.crop(area), ripples), (a, b))
@@ -524,7 +579,7 @@ def _arc(
     if length < 1.5 * radius:
         return
     fine = 4
-    line = max(2.0, out.width / 700)
+    line = max(2.0, out.width / 500)
     margin = length + 4 * radius + 4 * line
     left, top = int(min(ax, bx) - margin), int(min(ay, by) - margin)
     wide = int(abs(ax - bx) + 2 * margin), int(abs(ay - by) + 2 * margin)
@@ -551,7 +606,7 @@ def _arc(
         ]
         for turn in (1.2, 2.0, -1.2, -2.0, math.pi)
     ]
-    for color, width in ((INK, 2.2 * line), (WHITE, line)):
+    for color, width in ((INK, 2.0 * line), (ARC, line)):
         for stroke in (points, *rays):
             d.line(stroke, fill=color, width=round(width * fine), joint="curve")
     layer = layer.resize(wide, Image.Resampling.LANCZOS)
